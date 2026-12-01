@@ -724,6 +724,6 @@ input[type="range"] { flex: 1; accent-color: var(--acento); height: 2rem; cursor
 .caixa-pesquisa:focus-within { outline: 3px solid var(--foco); outline-offset: 1px; }
 .caixa-pesquisa .ic { width: 1.1rem; height: 1.1rem; color: var(--texto-3); flex: none; }
 .caixa-pesquisa input { flex: 1; min-width: 0; border: 0; background: transparent; padding: .55rem 0; outline: none; }
-.ag-abas-linha .caixa-pesquisa { margin-left: auto; }
+.ag-abas-linha .caixa-pesquisa { margin-left: auto; flex-basis: 12rem; }
 [data-visual="otimizado"] .caixa-pesquisa { background: var(--solido-2); }
 [data-contraste="alto"] .caixa-pesquisa { border-color: var(--texto); }
