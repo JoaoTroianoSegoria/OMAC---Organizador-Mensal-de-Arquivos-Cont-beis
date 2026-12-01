@@ -32,7 +32,8 @@ ARQUIVOS: dict[str, dict] = {
     # Ortodontia: {"id", "contato_id", "valor_centavos", situação, altas, atendidos, "criado_em"...}
     TRATAMENTOS: {"versao": 1, "conteudo": "Os pacientes de ortodontia", "padrao": {"tratamentos": []}},
     # Ficha: {"id", "contato_id", "tratamento", "data", "valor_centavos", "forma", "parcelas", "pago_em", "nota",
-    #  "lista_id"}. Listas (1.14.0): [{"id", "nome"}]; vazia = só a "Lista 1" (id ""), ver atendimentos/listas.py.
+    #  "lista_id", "pago_confirmado"}. "pago_em" é o dia do pagamento; "pago_confirmado" False = o dia em que a
+    #  caixa foi marcada (antes da 1.17.0, ou sem escolher a data), que a tela pede para confirmar. Listas (1.14.0): [{"id", "nome"}]; vazia = só a "Lista 1" (id ""), ver atendimentos/listas.py.
     ATENDIMENTOS: {"versao": 1, "conteudo": "Os atendimentos da ficha", "padrao": {"atendimentos": [], "listas": []}},
     LEMBRETES: {"versao": 1, "conteudo": "As contas e os lembretes",
                 "padrao": {"ultima_abertura": "", "destinatario": "", "contas": [], "livres": []}},
@@ -56,7 +57,7 @@ ITENS: dict[str, dict[str, dict]] = {
         "criado_em": "",  # primeiro mês do histórico
     }},
     ATENDIMENTOS: {"atendimentos": {"tratamento": "", "valor_centavos": None, "forma": "", "parcelas": 1,
-                                    "pago_em": "", "nota": "", "lista_id": ""}},
+                                    "pago_em": "", "nota": "", "lista_id": "", "pago_confirmado": False}},
     # Contas: {"nome", "dia", "pagas": {"AAAA-MM": dia}, "criada_em"} (criada_em é preenchida em contas.py).
     # Livres: {"id", "titulo", "observacao", "criado_em", "feito_em"} ("" = em aberto) e a repetição:
     # "repetir" (nao | dia | semana | mes | data), "dia_semana" (0 = segunda), "dia_mes", "data",

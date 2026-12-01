@@ -464,6 +464,12 @@ function normalizarNome(texto) {
     .split(/\s+/).filter(Boolean).join(" ");
 }
 
+/* Hoje como "AAAA-MM-DD" (o dia do computador). */
+function hojeISO() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 function valorParaCampo(centavos) {
   return centavos == null ? "" : (centavos / 100).toFixed(2).replace(".", ",");
 }

@@ -24,32 +24,26 @@ class AtendimentosApi(ApiBase):
     def _organizar(self, atendimentos: list[dict], hoje: date) -> dict:
         """De cada atendimento: a nota ligada, a situação da nota e o mês em que aparece na ficha.
 
-        As notas são ligadas mês a mês do atendimento (todas as listas juntas), como sempre foi.
-        Devolve {"por_id": {id: {...}}, "notas_lidas": bool, "valores": {número: centavos}}.
+        As notas são ligadas todas de uma vez (todas as listas e meses): a competência pode ser do
+        mês do atendimento ou do pagamento (1.17.0), e cada nota vale para um atendimento só.
+        Devolve {"por_id": {id: {...}}, "notas_lidas": bool, "valores": {número: centavos},
+        "competencias": {número: "AAAA-MM-DD"}}.
         """
         notas = self._servico_notas.todas()
         nomes = ct.nomes(self._armazem.ler(esquema.CONTATOS)["contatos"])
-        notas_do_mes: dict[str, list] = {}
-        for n in notas or []:
-            notas_do_mes.setdefault(n.competencia.isoformat()[:7], []).append(n)
         anos_com_notas = {n.competencia.year for n in notas or []}
-        grupos: dict[str, list[dict]] = {}
-        for a in atendimentos:
-            grupos.setdefault(a["data"][:7], []).append(a)
+        ligadas = fc.ligar_notas(atendimentos, {a["id"]: nomes.get(a["contato_id"], "") for a in atendimentos},
+                                 notas) if notas else {}
         por_id = {}
-        for mes, grupo in grupos.items():
-            do_mes = notas_do_mes.get(mes)
-            ligadas = fc.ligar_notas(grupo, {a["id"]: nomes.get(a["contato_id"], "") for a in grupo},
-                                     do_mes) if do_mes else {}
-            sabe_da_nota = int(mes[:4]) in anos_com_notas
-            for a in grupo:
-                numero = ligadas.get(a["id"])
-                nota = fc.situacao_da_nota(a, numero)
-                pendente = fc.pendencia(a, nota, sabe_da_nota)
-                por_id[a["id"]] = {"nota_numero": numero, "nota_situacao": nota, "pendente": pendente,
-                                   "mes": fc.mes_na_ficha(a, pendente, hoje)}
+        for a in atendimentos:
+            numero = ligadas.get(a["id"])
+            nota = fc.situacao_da_nota(a, numero)
+            pendente = fc.pendencia(a, nota, int(a["data"][:4]) in anos_com_notas)
+            por_id[a["id"]] = {"nota_numero": numero, "nota_situacao": nota, "pendente": pendente,
+                               "mes": fc.mes_na_ficha(a, pendente, hoje)}
         return {"por_id": por_id, "notas_lidas": notas is not None,
-                "valores": {n.numero: int(round(n.valor * 100)) for n in notas or []}}
+                "valores": {n.numero: int(round(n.valor * 100)) for n in notas or []},
+                "competencias": {n.numero: n.competencia.isoformat() for n in notas or []}}
 
     def _vista_ficha(self, atendimentos: list[dict], ano: int, mes: int, org: dict, hoje: date,
                      da_lista=None) -> list[dict]:
@@ -64,6 +58,8 @@ class AtendimentosApi(ApiBase):
             if info["mes"] != chave or (da_lista and not da_lista(a)):
                 continue
             numero = info["nota_numero"]
+            competencia = org["competencias"].get(numero, "")
+            confirmado = bool(a["pago_em"]) and a["pago_confirmado"]
             lista.append({
                 **a,
                 "nome": nomes.get(a["contato_id"], "(contato apagado)"),
@@ -73,6 +69,11 @@ class AtendimentosApi(ApiBase):
                 "nota_valor_centavos": org["valores"].get(numero),
                 "nota_situacao": info["nota_situacao"],
                 "de_outro_mes": fc.de_outro_mes(a, info["pendente"], chave),
+                # Dia do pagamento (1.17.0): pago sem a data escolhida, e a nota que diz outro dia.
+                "pago_sem_data": bool(a["pago_em"]) and not a["pago_confirmado"],
+                "nota_competencia": competencia if _dia_valido(a, competencia, hoje) else "",
+                "nota_outra_data": competencia if confirmado and competencia != a["pago_em"]
+                and _dia_valido(a, competencia, hoje) else "",
             })
         lista.sort(key=lambda a: (a["data"], normalizar(a["nome"])))
         return lista
@@ -106,6 +107,8 @@ class AtendimentosApi(ApiBase):
             "totais": fc.totais(lista),
             "meses": _contar_meses(mes_de(a) for a in da_lista),
             "foram_para": [{"ano": int(m[:4]), "mes": int(m[5:7]), "qtd": n} for m, n in sorted(foram.items())],
+            "sem_data": {"qtd": sum(a["pago_sem_data"] for a in lista),
+                         "com_nota": sum(a["pago_sem_data"] and bool(a["nota_competencia"]) for a in lista)},
             "nomes": sorted(nomes.values(), key=normalizar),
             # Paciente de orto em tratamento escolhido no campo já vem com a manutenção e o valor.
             "orto": {nomes[t["contato_id"]]: t["valor_centavos"] for t in tratamentos
@@ -236,12 +239,32 @@ class AtendimentosApi(ApiBase):
         return self._mensagem_para(a["contato_id"], destino_id, telefone, mensagem) or {}
 
     @seguro
-    def atendimentos_marcar_pago(self, atendimento_id: str, pago: bool, ano: int, mes: int, lista_id: str = ""):
+    def atendimentos_marcar_pago(self, atendimento_id: str, pago: bool, ano: int, mes: int, lista_id: str = "",
+                                 dia: str = ""):
+        """`dia` (1.17.0): o dia do pagamento escolhido na confirmação (ou para dar a data a quem está sem)."""
         hoje = self._hoje()
-        self._editar_ficha(lambda lista: fc.marcar_pago(fc.buscar(lista, atendimento_id), bool(pago), hoje))
+        self._editar_ficha(lambda lista: fc.marcar_pago(fc.buscar(lista, atendimento_id), bool(pago), hoje, dia))
         a = fc.buscar(self._atendimentos(), atendimento_id)
         nome = self._nomes_dos_contatos().get(a["contato_id"], "")
         return self._lista_com_saida(atendimento_id, int(ano), int(mes), lista_id, nome)
+
+    @seguro
+    def atendimentos_usar_datas_das_notas(self, ano: int, mes: int, lista_id: str = ""):
+        """Os pagos sem a data do pagamento (antes da 1.17.0) da lista aberta ganham a competência da
+        nota de cada um. Quem não tem nota continua sem data, para escolher na linha."""
+        ano, mes = int(ano), int(mes)
+        datas = {a["id"]: a["nota_competencia"] for a in self._lista_ficha(ano, mes, lista_id)["atendimentos"]
+                 if a["pago_sem_data"] and a["nota_competencia"]}
+        hoje = self._hoje()
+
+        def mudar(lista):
+            for a in lista:
+                if a["id"] in datas:
+                    fc.marcar_pago(a, True, hoje, datas[a["id"]])
+
+        if datas:
+            self._editar_ficha(mudar)
+        return {**self._lista_ficha(ano, mes, lista_id), "datas_usadas": len(datas)}
 
     @seguro
     def atendimentos_apagar(self, atendimento_id: str, ano: int, mes: int, lista_id: str = ""):
@@ -299,3 +322,8 @@ def _contar_meses(chaves) -> list[tuple[int, int, int]]:
     for chave in chaves:
         contagem[chave] = contagem.get(chave, 0) + 1
     return [(int(c[:4]), int(c[5:7]), n) for c, n in sorted(contagem.items())]
+
+
+def _dia_valido(atendimento: dict, dia: str, hoje: date) -> bool:
+    """O dia serve como dia do pagamento: nem antes do atendimento, nem depois de hoje."""
+    return bool(dia) and atendimento["data"] <= dia <= hoje.isoformat()

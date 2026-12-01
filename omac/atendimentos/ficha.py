@@ -93,8 +93,29 @@ def situacao(atendimento: dict, hoje: date) -> str:
     return NAO_PAGO if atendimento["data"][:7] < hoje.isoformat()[:7] else AGUARDANDO
 
 
-def marcar_pago(atendimento: dict, pago: bool, hoje: date) -> None:
-    atendimento["pago_em"] = hoje.isoformat() if pago else ""
+def dia_do_pagamento(texto, data_do_atendimento: str, hoje: date) -> str:
+    """O dia do pagamento escolhido: nem antes do atendimento, nem depois de hoje."""
+    try:
+        dia = date.fromisoformat(str(texto or ""))
+    except ValueError as e:
+        raise AtendimentoInvalido("Escolha a data do pagamento.") from e
+    if dia > hoje:
+        raise AtendimentoInvalido("A data do pagamento não pode ser depois de hoje.")
+    if dia.isoformat() < data_do_atendimento:
+        atendido = date.fromisoformat(data_do_atendimento).strftime("%d/%m/%Y")
+        raise AtendimentoInvalido(f"A data do pagamento não pode ser antes do atendimento ({atendido}).")
+    return dia.isoformat()
+
+
+def marcar_pago(atendimento: dict, pago: bool, hoje: date, dia: str | None = None) -> None:
+    """`dia` (1.17.0): o dia do pagamento escolhido na tela. Sem ele (tela antiga), vale o dia em que
+    foi marcado, como antes, e o atendimento fica "sem data" até alguém confirmar."""
+    if not pago:
+        atendimento.update(pago_em="", pago_confirmado=False)
+    elif dia:
+        atendimento.update(pago_em=dia_do_pagamento(dia, atendimento["data"], hoje), pago_confirmado=True)
+    else:
+        atendimento.update(pago_em=hoje.isoformat(), pago_confirmado=False)
 
 
 def forma_por_extenso(atendimento: dict) -> str:
@@ -119,8 +140,9 @@ def nota_do_atendimento(atendimento: dict, nome: str, notas: list) -> int | None
 def ligar_notas(atendimentos: list[dict], nomes: dict[str, str], notas: list) -> dict[str, int]:
     """Qual nota é de qual atendimento: {atendimento_id: número}. Cada nota vale para um só.
 
-    Mesmo paciente e mesmo mês da competência, e então, nesta ordem (cada etapa para todas as
-    notas antes da próxima, para uma reserva não roubar o atendimento de um valor exato):
+    Mesmo paciente, com a competência no mês do atendimento ou no do pagamento (1.17.0: a nota sai com
+    a data do pagamento), preferindo o pago e depois o do mesmo mês. Então, nesta ordem (cada etapa para
+    todas as notas antes da próxima, para uma reserva não roubar o atendimento de um valor exato):
     1. o atendimento com o mesmo valor da nota (o pago antes, e o mais antigo);
     2. dois a quatro atendimentos cuja soma é o valor da nota (a nota do valor total);
     3. valor diferente (desconto...): o primeiro atendimento pago sem nota, senão o primeiro sem nota.
@@ -130,20 +152,23 @@ def ligar_notas(atendimentos: list[dict], nomes: dict[str, str], notas: list) ->
 
     # Os nomes são normalizados uma vez só, e os atendimentos de cada nota achados uma vez só
     # (as três etapas só tiram os já ligados): a ficha olha todos os meses (1.16.0).
-    # Mesma pessoa sempre começa com o mesmo primeiro nome: cada nota só olha esses.
+    # Mesma pessoa sempre começa com o mesmo primeiro nome: cada nota só olha os desse nome nos
+    # meses dela (o do atendimento e o do pagamento).
     palavras = {a["id"]: tx.normalizar(nomes.get(a["id"], "")).split() for a in atendimentos}
-    por_primeiro: dict[str, list[dict]] = {}
+    por_nome_e_mes: dict[tuple[str, str], list[dict]] = {}
     for a in atendimentos:
         if palavras[a["id"]] and a["nota"] not in (NOTA_NAO_PRECISA, NOTA_FALTA):
-            por_primeiro.setdefault(palavras[a["id"]][0], []).append(a)
+            for mes in {a["data"][:7], a["pago_em"][:7]} - {""}:
+                por_nome_e_mes.setdefault((palavras[a["id"]][0], mes), []).append(a)
     da_nota: dict[int, list[dict]] = {}
 
     def candidatos(nota):
         if nota.numero not in da_nota:
             mes, dela = nota.competencia.isoformat()[:7], tx.normalizar(nota.paciente).split()
-            mesmo_nome = por_primeiro.get(dela[0], []) if dela else []
-            lista = [a for a in mesmo_nome if a["data"][:7] == mes and tx.mesmas_palavras(palavras[a["id"]], dela)]
-            da_nota[nota.numero] = sorted(lista, key=lambda a: (not a["pago_em"], a["data"], a["id"]))
+            mesmo_nome = por_nome_e_mes.get((dela[0], mes), []) if dela else []
+            lista = [a for a in mesmo_nome if tx.mesmas_palavras(palavras[a["id"]], dela)]
+            da_nota[nota.numero] = sorted(lista, key=lambda a: (not a["pago_em"], a["data"][:7] != mes,
+                                                                a["data"], a["id"]))
         return [a for a in da_nota[nota.numero] if a["id"] not in ligados]
 
     ligados: dict[str, int] = {}
@@ -241,7 +266,7 @@ def buscar(atendimentos: list[dict], atendimento_id: str) -> dict:
 
 def adicionar(atendimentos: list[dict], contato_id: str, dados: dict, hoje: date) -> dict:
     novo = completar({**validar(dados), "id": uuid.uuid4().hex, "contato_id": contato_id})
-    marcar_pago(novo, bool(dados.get("pago")), hoje)
+    marcar_pago(novo, bool(dados.get("pago")), hoje, dados.get("pago_dia"))
     atendimentos.append(novo)
     return novo
 
@@ -249,9 +274,11 @@ def adicionar(atendimentos: list[dict], contato_id: str, dados: dict, hoje: date
 def alterar(atendimentos: list[dict], atendimento_id: str, contato_id: str, dados: dict, hoje: date) -> dict:
     atendimento = buscar(atendimentos, atendimento_id)
     atendimento.update(validar(dados), contato_id=contato_id)
-    # Quem já estava pago mantém a data em que foi marcado.
-    if bool(dados.get("pago")) != bool(atendimento["pago_em"]):
-        marcar_pago(atendimento, bool(dados.get("pago")), hoje)
+    # Quem já estava pago mantém o dia, a não ser que a tela mande outro.
+    pago, dia = bool(dados.get("pago")), dados.get("pago_dia")
+    if pago != bool(atendimento["pago_em"]) or (pago and dia and (dia != atendimento["pago_em"]
+                                                                or not atendimento["pago_confirmado"])):
+        marcar_pago(atendimento, pago, hoje, dia)
     return atendimento
 
 

@@ -45,3 +45,6 @@
   padding: .9rem; border-radius: var(--raio-p); background: var(--vidro-forte);
 }
 .emitir-resp-titulo { margin: 0; font-weight: 600; }
+
+/* Data da nota = dia do pagamento (1.17.0): o dia do atendimento embaixo, menor. */
+.emitir-data-obs { display: block; font-size: .8rem; font-weight: 500; color: var(--texto-2); }
