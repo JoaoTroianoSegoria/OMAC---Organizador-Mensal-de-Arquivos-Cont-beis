@@ -995,6 +995,15 @@
           </div>
         </div>
 
+        <!-- Pagos sem a data do pagamento (marcados antes da 1.17.0) -->
+        <div class="faixa faixa-aviso vidro" id="pg-sem-data" hidden>
+          <svg class="ic"><use href="#i-alerta"/></svg>
+          <div class="pg-faixa-corpo">
+            <span id="pg-sem-data-texto"></span>
+            <button class="btn btn-peq" type="button" data-acao="pg-usar-datas-das-notas" id="pg-usar-datas"></button>
+          </div>
+        </div>
+
         <!-- Os deste mês que passaram para a lista de outro mês (pendentes ou pagos depois) -->
         <div class="faixa faixa-info vidro" id="pg-foram" hidden>
           <svg class="ic"><use href="#i-relogio"/></svg>
@@ -1978,6 +1987,12 @@
           <input type="checkbox" class="confere" id="pg-pago">
           <span>Já foi pago</span>
         </label>
+        <!-- Dia do pagamento (1.17.0): atendimentos.js monta a escolha (montarDiaDoPagamento). -->
+        <fieldset class="opcao pg-dia" id="pg-pago-dia" hidden>
+          <legend>Data do pagamento</legend>
+          <div id="pg-pago-dia-escolha"></div>
+          <p class="dica" id="pg-pago-sem-data" hidden>Marcado como pago antes da versão 1.17.0, sem a data do pagamento. Escolha uma para ele ficar no mês certo.</p>
+        </fieldset>
         <fieldset class="opcao" id="pg-nota-campo">
           <legend>Nota fiscal</legend>
           <div class="escolhas pg-notas">
@@ -2024,6 +2039,22 @@
       <div class="modal-acoes">
         <button class="btn" type="submit" value="nao">Cancelar</button>
         <button class="btn btn-primario" type="submit" value="sim" id="confirmar-sim" autofocus></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Marcar como pago pela lista, ou dar a data a quem está sem: o dia do pagamento (atendimentos.js, 1.17.0) -->
+  <dialog class="modal vidro modal-confirmar" id="pg-pagar" aria-labelledby="pg-pagar-texto">
+    <form class="modal-corpo" id="form-pg-pagar">
+      <p class="confirmar-texto" id="pg-pagar-texto"></p>
+      <fieldset class="opcao pg-dia">
+        <legend>Data do pagamento</legend>
+        <div id="pg-pagar-dia"></div>
+      </fieldset>
+      <p class="modal-erro" id="pg-pagar-erro" role="alert" hidden></p>
+      <div class="modal-acoes">
+        <button class="btn" type="button" data-acao="pg-pagar-cancelar">Cancelar</button>
+        <button class="btn btn-primario" type="submit" id="pg-pagar-sim"></button>
       </div>
     </form>
   </dialog>

@@ -648,11 +648,6 @@ function escolherRepeticao(repetir) {
   if (repetir === "data" && !$("#livre-data").value) $("#livre-data").value = hojeISO();
 }
 
-function hojeISO() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
 function limparFormularioLivre() {
   whats.livreEditando = null;
   $("#livre-titulo").value = "";

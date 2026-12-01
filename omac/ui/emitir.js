@@ -90,6 +90,13 @@ function dependenteDaEmissao() {
   return p.contato_id === emissao.dados.id ? null : emissao.dados.pessoas.find((x) => x.contato_id === emissao.dados.id);
 }
 
+/* A data da nota (a competência): o dia do pagamento escolhido (1.17.0); sem ele, o do atendimento. */
+function dataDaEmissao() {
+  const a = emissao.atendimento;
+  if (!a) return "";
+  return a.pago_em && a.pago_confirmado ? a.pago_em : a.data;
+}
+
 /* Valor só com número, como o site da nota pede: 180,00. */
 const valorDaEmissao = () => {
   const a = emissao.atendimento;
@@ -117,7 +124,12 @@ function desenharEmissao() {
   $("#emitir-copiar-cpf").hidden = !p.cpf;
   $("#emitir-alterar-cpf").hidden = !p.cpf || emissao.editando;
   $("#emitir-linha-data").hidden = !a;
-  if (a) $("#emitir-data").textContent = dataBR(a.data);
+  if (a) {
+    // Pagou noutro dia: a data é a do pagamento, e o dia do atendimento fica embaixo.
+    const dia = dataDaEmissao();
+    $("#emitir-data").replaceChildren(dataBR(dia));
+    if (dia !== a.data) $("#emitir-data").append(texto("small", `pagamento · atendimento em ${dataBR(a.data)}`, "emitir-data-obs"));
+  }
   $("#emitir-linha-valor").hidden = !a || a.valor_centavos == null;
   if (a && a.valor_centavos != null) $("#emitir-valor").replaceChildren(dinheiro(a.valor_centavos));
   const sugestao = p.sugestao;
@@ -164,7 +176,7 @@ function escolherQuemRecebeANota(id) {
 async function copiarDaEmissao(campo) {
   const p = pessoaDaEmissao();
   const a = emissao.atendimento;
-  const valores = { nome: p.nome, cpf: p.cpf, data: a ? dataBR(a.data) : "", valor: valorDaEmissao() };
+  const valores = { nome: p.nome, cpf: p.cpf, data: a ? dataBR(dataDaEmissao()) : "", valor: valorDaEmissao() };
   const rotulos = { nome: "Nome", cpf: "CPF", data: "Data", valor: "Valor" };
   const valor = valores[campo];
   if (!valor) return;
@@ -282,12 +294,12 @@ function valoresDaEmissao() {
   return {
     "nome": p.nome,
     "cpf": p.cpf,
-    "data-competencia": a ? dataBR(a.data) : "",
+    "data-competencia": a ? dataBR(dataDaEmissao()) : "",
     "valor": valorDaEmissao(),
     // Para o nome do PDF: 000000013, 23-11 e 21-11.
     "numero-nota": emissao.dados.proximo_numero ? String(emissao.dados.proximo_numero).padStart(9, "0") : "",
     "data-hoje": diaMesHoje(),
-    "comp": a ? dataBR(a.data).slice(0, 5).replace("/", "-") : "",
+    "comp": a ? dataBR(dataDaEmissao()).slice(0, 5).replace("/", "-") : "",
     "tratamento": a ? a.tratamento : "",
     "nome-do-dependente": dep ? dep.nome : "",
     "cpf-dependente": dep ? dep.cpf : "",

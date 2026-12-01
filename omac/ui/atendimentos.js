@@ -12,6 +12,10 @@
  * Virada do mês (1.16.0): o pendente (não pago, ou pago sem a nota) passa para a lista do mês
  * atual com a data em vermelho; resolvido, volta para o mês dele (ou fica no do pagamento).
  * Quem decide é o Python (atendimentos/ficha.py); aqui só mostra.
+ *
+ * Dia do pagamento (1.17.0): marcar como pago pede o dia (o do atendimento ou outro), que decide o
+ * mês da lista e vira a competência na janela Emitir. Os pagos de antes ficam "sem data" até
+ * alguém escolher (ou usar a data da nota).
  */
 "use strict";
 
@@ -45,6 +49,9 @@ modulos.atendimentos = {
     $("#form-atendimento").addEventListener("submit", salvarAtendimento);
     $("#form-tratamento").addEventListener("submit", adicionarTratamento);
     $("#form-pg-lista").addEventListener("submit", salvarLista);
+    $("#form-pg-pagar").addEventListener("submit", confirmarPagamento);
+    $("#pg-pago").addEventListener("change", mostrarDiaDoPagamento);
+    $("#pg-data").addEventListener("change", () => ficha.diaPagamento?.atualizar($("#pg-data").value));
     // Abas das listas com as setas, como em qualquer lista de abas.
     $("#pg-listas-abas").addEventListener("keydown", (e) => {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
@@ -92,6 +99,10 @@ Object.assign(acoes, {
   "pg-exportar": exportarFicha,
   "pg-tirar-tratamento": (alvo) => tirarTratamento(alvo.dataset.nome),
   "pg-lista": (alvo) => abrirLista(alvo.dataset.id),
+  "pg-dia": (alvo) => { const a = atendimentoDa(alvo); if (a) abrirPagamento(a, false, alvo); },
+  "pg-usar-nota": usarDataDaNota,
+  "pg-usar-datas-das-notas": usarDatasDasNotas,
+  "pg-pagar-cancelar": () => { $("#pg-pagar").close(); ficha.pagando?.foco?.focus(); },
   "pg-ir-mes": (alvo) => irParaMesDaFicha(Number(alvo.dataset.ano), Number(alvo.dataset.mes)),
   "pg-lista-nova": () => abrirJanelaDaLista(null),
   "pg-lista-editar": () => abrirJanelaDaLista(ficha.listas.find((l) => l.id === ficha.lista)),
@@ -119,6 +130,7 @@ function aplicarFicha(r) {
   ficha.meses = r.meses;
   ficha.notasLidas = r.notas_lidas;
   ficha.foramPara = r.foram_para || [];
+  ficha.semData = r.sem_data || { qtd: 0, com_nota: 0 };
   desenharSeMudou("ficha", r, desenharFicha);
   if (r.saiu) avisarQueSaiu(r.saiu);
 }
@@ -206,6 +218,7 @@ function desenharFicha() {
   $("#pg-exportar").disabled = vazio;
   $("#pg-sem-pasta").hidden = vazio || ficha.notasLidas;
   desenharForam();
+  desenharSemData();
   $$("#pg-filtros .escolha").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.filtro === ficha.filtro)));
 
   desenharListas();
@@ -236,6 +249,15 @@ function linhaDoAtendimento(a) {
   if (a.situacao === "nao_pago") {
     tdPago.append(Object.assign(document.createElement("span"), { className: "etiqueta etiqueta-erro pg-nao", textContent: "não" }));
   }
+  if (a.pago_sem_data) {
+    // Pago antes da 1.17.0: falta o dia do pagamento (clicar abre a escolha).
+    const b = Object.assign(document.createElement("button"), { type: "button", className: "etiqueta etiqueta-aviso pg-sem-data", textContent: "sem data" });
+    b.dataset.acao = "pg-dia";
+    b.dataset.id = a.id;
+    b.title = "Falta a data do pagamento: clique para escolher";
+    b.setAttribute("aria-label", `Escolher a data do pagamento de ${a.nome}`);
+    tdPago.append(b);
+  }
 
   const tdNota = document.createElement("td");
   tdNota.className = "pg-c-nota";
@@ -261,6 +283,17 @@ function linhaDoAtendimento(a) {
     tdNota.classList.add("ag-sem-dado");
   }
 
+  if (a.nota_outra_data) {
+    // A nota saiu com outro dia: ela pode corrigir o dia do pagamento (só com o clique).
+    const usar = Object.assign(document.createElement("button"), { type: "button", className: "etiqueta etiqueta-aviso pg-outra-data" });
+    usar.dataset.acao = "pg-usar-nota";
+    usar.dataset.id = a.id;
+    usar.dataset.dia = a.nota_outra_data;
+    usar.textContent = `nota ${dataBR(a.nota_outra_data).slice(0, 5)} · usar`;
+    usar.title = `A nota nº ${a.nota_numero} saiu com competência ${dataBR(a.nota_outra_data)}; o pagamento está ${dataBR(a.pago_em)}. Clique para usar ${dataBR(a.nota_outra_data)}.`;
+    tdNota.append(document.createElement("br"), usar);
+  }
+
   const tdAcao = document.createElement("td");
   tdAcao.className = "c-acao";
   // Ainda não pagou: o WhatsApp para cobrar (some quando a caixa Pago é marcada).
@@ -282,15 +315,17 @@ function linhaDoAtendimento(a) {
   return tr;
 }
 
-/* A caixa Pago da lista pergunta antes (marcar e desmarcar); o formulário não, porque já tem Salvar. */
+/* A caixa Pago da lista pergunta antes: marcar pede o dia do pagamento; desmarcar só confirma.
+ * O formulário não pergunta, porque já tem Salvar (e a escolha do dia). */
 function marcarPagoNaLista(caixa) {
   const a = atendimentoDa(caixa);
   if (!a) return;
-  const valor = a.valor_centavos == null ? "" : ` · ${dinheiroTexto(a.valor_centavos)}`;
-  const qual = `${a.nome} (${dataBR(a.data).slice(0, 5)}${valor})`;
+  if (caixa.checked) {
+    caixa.checked = false; // só marca depois de confirmar
+    return abrirPagamento(a, true, caixa);
+  }
   return marcarComConfirmacao(caixa, {
-    marcar: [`Marcar o atendimento de ${qual} como pago?`, "Marcar como pago"],
-    desmarcar: [`Tirar o pago do atendimento de ${qual}?`, "Tirar o pago"],
+    desmarcar: [`Tirar o pago do atendimento de ${descricaoDoAtendimento(a)}?`, "Tirar o pago"],
   }, async (pago) => {
     const r = await api().atendimentos_marcar_pago(a.id, pago, ficha.ano, ficha.mes, ficha.lista);
     if (r.erro) {
@@ -299,6 +334,114 @@ function marcarPagoNaLista(caixa) {
     }
     aplicarFicha(r);
   });
+}
+
+/* ---------- Dia do pagamento (1.17.0) ---------- */
+
+/* A escolha do dia: "Data do atendimento (26/11)" ou "Outra data" com o campo (nem antes do
+ * atendimento, nem depois de hoje: o Python confere de novo). `inicial`: o dia já escolhido
+ * ("" = nenhum ainda; null = pago sem data, nada escolhido). Devolve {dia(), atualizar(data)}. */
+function montarDiaDoPagamento(caixa, dataAtendimento, inicial) {
+  let atendimento = dataAtendimento;
+  let modo = inicial === null ? "" : !inicial || inicial === atendimento ? "atendimento" : "outra";
+  const grupo = Object.assign(document.createElement("div"), { className: "escolhas" });
+  grupo.setAttribute("role", "group");
+  grupo.setAttribute("aria-label", "Data do pagamento");
+  const botao = (texto) => Object.assign(document.createElement("button"), { type: "button", className: "escolha", textContent: texto });
+  const doAtendimento = botao("");
+  const outra = botao("Outra data");
+  const campo = Object.assign(document.createElement("input"), { type: "date", value: modo === "outra" ? inicial : hojeISO() });
+  campo.setAttribute("aria-label", "Outra data do pagamento");
+  const caixaDoCampo = Object.assign(document.createElement("span"), { className: "campo-texto" }); // o visual dos campos
+  caixaDoCampo.append(campo);
+  grupo.append(doAtendimento, outra);
+  const desenhar = () => {
+    const hoje = hojeISO();
+    doAtendimento.textContent = atendimento ? `Data do atendimento (${dataBR(atendimento).slice(0, 5)})` : "Data do atendimento";
+    // Atendimento que ainda não chegou não pode estar pago "na data dele".
+    doAtendimento.disabled = !atendimento || atendimento > hoje;
+    if (modo === "atendimento" && doAtendimento.disabled) modo = "outra";
+    doAtendimento.setAttribute("aria-pressed", String(modo === "atendimento"));
+    outra.setAttribute("aria-pressed", String(modo === "outra"));
+    caixaDoCampo.hidden = modo !== "outra";
+    campo.min = atendimento || "";
+    campo.max = hoje;
+  };
+  doAtendimento.addEventListener("click", () => { modo = "atendimento"; desenhar(); });
+  outra.addEventListener("click", () => { modo = "outra"; desenhar(); campo.focus(); });
+  const linha = Object.assign(document.createElement("div"), { className: "pg-dia-escolha" });
+  linha.append(grupo, caixaDoCampo);
+  caixa.replaceChildren(linha);
+  desenhar();
+  return {
+    dia: () => (modo === "atendimento" ? atendimento : modo === "outra" ? campo.value : ""),
+    atualizar(data) { atendimento = data; desenhar(); },
+  };
+}
+
+function mostrarDiaDoPagamento() {
+  $("#pg-pago-dia").hidden = !$("#pg-pago").checked;
+}
+
+const descricaoDoAtendimento = (a) =>
+  `${a.nome} (${dataBR(a.data).slice(0, 5)}${a.valor_centavos == null ? "" : ` · ${dinheiroTexto(a.valor_centavos)}`})`;
+
+/* `pagar` true: marcar como pago (a caixa da lista); false: dar o dia a quem está "sem data". */
+function abrirPagamento(a, pagar, foco) {
+  ficha.pagando = { a, foco };
+  $("#pg-pagar-texto").textContent = pagar ? `Marcar o atendimento de ${descricaoDoAtendimento(a)} como pago?`
+    : `Qual foi a data do pagamento de ${descricaoDoAtendimento(a)}?`;
+  $("#pg-pagar-sim").textContent = pagar ? "Marcar como pago" : "Guardar a data";
+  // Sem data, mas com nota: a competência dela já vem escolhida.
+  ficha.pagarDia = montarDiaDoPagamento($("#pg-pagar-dia"), a.data, pagar ? "" : a.nota_competencia || "");
+  $("#pg-pagar-erro").hidden = true;
+  $("#pg-pagar").showModal();
+  $("#pg-pagar-sim").focus();
+}
+
+async function confirmarPagamento(e) {
+  e.preventDefault();
+  const { a, foco } = ficha.pagando;
+  const r = await api().atendimentos_marcar_pago(a.id, true, ficha.ano, ficha.mes, ficha.lista, ficha.pagarDia.dia());
+  if (r.erro) {
+    $("#pg-pagar-erro").textContent = r.erro;
+    $("#pg-pagar-erro").hidden = false;
+    return;
+  }
+  $("#pg-pagar").close();
+  aplicarFicha(r);
+  document.querySelector(`[data-acao="${foco.dataset.acao}"][data-id="${a.id}"]`)?.focus();
+}
+
+async function usarDataDaNota(botao) {
+  const a = atendimentoDa(botao);
+  if (!a) return;
+  const r = await api().atendimentos_marcar_pago(a.id, true, ficha.ano, ficha.mes, ficha.lista, botao.dataset.dia);
+  if (r.erro) return mostrarToast(r.erro, { erro: true });
+  aplicarFicha(r);
+  mostrarToast(`Data do pagamento de ${a.nome}: ${dataBR(botao.dataset.dia)}, a da nota.`);
+}
+
+async function usarDatasDasNotas() {
+  const r = await api().atendimentos_usar_datas_das_notas(ficha.ano, ficha.mes, ficha.lista);
+  if (r.erro) return mostrarToast(r.erro, { erro: true });
+  aplicarFicha(r);
+  mostrarToast(`${plural(r.datas_usadas, "atendimento ganhou", "atendimentos ganharam")} a data da nota como data do pagamento.`);
+}
+
+/* A faixa dos pagos sem a data do pagamento (marcados antes da 1.17.0). */
+function desenharSemData() {
+  const { qtd, com_nota: comNota } = ficha.semData;
+  $("#pg-sem-data").hidden = qtd === 0;
+  if (!qtd) return;
+  const quem = qtd === 1 ? "1 atendimento pago deste mês está" : `${qtd} atendimentos pagos deste mês estão`;
+  const resto = qtd - comNota;
+  $("#pg-sem-data-texto").textContent = `${quem} sem a data do pagamento.` + (resto
+    ? ` ${resto === qtd ? "Clique" : `${resto === 1 ? "O outro" : `Os outros ${resto}`}: clique`} em “sem data” na linha para escolher.`
+    : "");
+  const usar = $("#pg-usar-datas");
+  usar.hidden = comNota === 0;
+  usar.textContent = comNota === 1 ? "Usar a data da nota (1)" : `Usar a data das notas (${comNota})`;
 }
 
 /* ---------- Cobrar pelo WhatsApp ---------- */
@@ -382,6 +525,10 @@ function abrirAtendimento(a) {
   $("#pg-parcelas").value = String(a ? a.parcelas : 1);
   escolherForma(a ? a.forma : "");
   $("#pg-pago").checked = !!(a && a.pago_em);
+  const semData = !!(a && a.pago_em && !a.pago_confirmado);
+  ficha.diaPagamento = montarDiaDoPagamento($("#pg-pago-dia-escolha"), $("#pg-data").value, semData ? null : (a && a.pago_em) || "");
+  $("#pg-pago-sem-data").hidden = !semData;
+  mostrarDiaDoPagamento();
 
   // O que o automático achou (vale quando a escolha é "Automático"; as outras passam por cima).
   const achada = a && a.nota_numero;
@@ -424,6 +571,7 @@ async function salvarAtendimento(e) {
     forma: ficha.forma,
     parcelas: Number($("#pg-parcelas").value),
     pago: $("#pg-pago").checked,
+    pago_dia: $("#pg-pago").checked ? ficha.diaPagamento.dia() : "",
     nota: ficha.nota,
     lista_id: ficha.listas.length > 1 ? $("#pg-lista-sel").value : ficha.lista,
     vendo: `${ficha.ano}-${String(ficha.mes).padStart(2, "0")}`,

@@ -61,3 +61,11 @@
   background: var(--acento-suave); color: var(--texto-2);
 }
 [data-contraste="alto"] .pg-lista-qtd { background: none; border: 1px solid currentColor; }
+
+/* Dia do pagamento (1.17.0) */
+.pg-dia-escolha { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.pg-dia-escolha .escolhas { flex: 1 1 18rem; }
+.pg-dia-escolha .escolha { flex: 1 1 auto; }
+.pg-dia-escolha .campo-texto { flex: 0 1 11rem; }
+.pg-sem-data { margin-left: .35rem; border: 0; cursor: pointer; font: inherit; font-size: .75rem; font-weight: 600; }
+.pg-outra-data { display: inline-flex; margin-top: .25rem; border: 0; cursor: pointer; font: inherit; font-size: .75rem; font-weight: 600; white-space: nowrap; }
