@@ -147,6 +147,20 @@ def _responsaveis(contatos: list[dict], linhas: list[dict] | None, proprio_id: s
     return escolhidos
 
 
+def adicionar_responsavel(contatos: list[dict], contato: dict, linha: dict, hoje: date) -> dict:
+    """Um responsável a mais para `contato` (o atalho da janela Emitir, 1.16.0), com as mesmas
+    conferências do cadastro. `linha` como em `_responsaveis`. Devolve o contato do responsável."""
+    novos = _responsaveis(contatos, [linha], contato["id"], contato["nome"], hoje)
+    if not novos:
+        raise ContatoInvalido("Diga o nome do responsável.")
+    [novo] = novos
+    if any(r["contato_id"] == novo["contato_id"] for r in contato["responsaveis"]):
+        pessoa = buscar(contatos, novo["contato_id"])
+        raise ContatoInvalido(f"{pessoa['nome']} já é responsável de {contato['nome']}.")
+    contato["responsaveis"] = [*contato["responsaveis"], novo]
+    return buscar(contatos, novo["contato_id"])
+
+
 def salvar(contatos: list[dict], dados: dict, contato_id: str | None, hoje: date) -> dict:
     """Cria ou altera. Valida tudo antes de mexer: um erro não deixa nada pela metade."""
     nome = nome_valido(dados.get("nome"))

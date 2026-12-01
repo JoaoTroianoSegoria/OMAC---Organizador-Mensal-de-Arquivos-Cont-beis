@@ -183,6 +183,35 @@ def test_janela_emitir_com_responsaveis_e_sugestao(api):
     assert api.contatos_cpf(lucas["id"])["escolhido"] == lucas["id"]
 
 
+def test_adicionar_responsavel_pela_janela_emitir(api):
+    """1.16.0: paciente sem CPF e sem responsável ganha um pela janela Emitir."""
+    pedro = _por_nome(_salvar(api, nome="Pedro Santos"))["Pedro Santos"]
+    # A mãe já existe como contato (com telefone): é ela mesma, não um contato novo.
+    ana = _por_nome(_salvar(api, nome="Ana Santos", telefone="61 99999-0000"))["Ana Santos"]
+    v = api.contatos_adicionar_responsavel(pedro["id"], {"nome": "ana santos", "papel": "mae", "cpf": VALIDO})
+    assert "erro" not in v, v
+    assert v["adicionado"] == "Ana Santos"
+    assert [(p["nome"], p["papel"]) for p in v["pessoas"]] == [("Pedro Santos", ""), ("Ana Santos", "mãe")]
+    assert v["escolhido"] == ana["id"] and v["pessoas"][1]["cpf"] == VALIDO
+    contatos = _por_nome(api.contatos_listar())
+    assert len(contatos) == 2 and contatos["Ana Santos"]["telefone"] == "5561999990000"
+    assert [r["contato_id"] for r in contatos["Pedro Santos"]["responsaveis"]] == [ana["id"]]
+
+    # Sem CPF também dá (ele vem depois); a nota já fica no nome do responsável.
+    bia = _por_nome(_salvar(api, nome="Bia Lima"))["Bia Lima"]
+    v = api.contatos_adicionar_responsavel(bia["id"], {"nome": "Caio Lima", "papel": "pai"})
+    assert v["pessoas"][1]["nome"] == "Caio Lima" and v["escolhido"] == v["pessoas"][1]["contato_id"]
+
+    # As mesmas conferências do cadastro.
+    assert "erro" in api.contatos_adicionar_responsavel(pedro["id"], {"nome": "Ana Santos", "papel": "mae"})  # já é
+    assert "erro" in api.contatos_adicionar_responsavel(pedro["id"], {"nome": "Pedro Santos", "papel": "pai"})
+    assert "erro" in api.contatos_adicionar_responsavel(pedro["id"], {"nome": "  ", "papel": "pai"})
+    assert "erro" in api.contatos_adicionar_responsavel(pedro["id"], {"nome": "Rui Santos", "papel": "tio"})
+    assert "erro" in api.contatos_adicionar_responsavel(pedro["id"], {"nome": "Rui Santos", "papel": "pai",
+                                                                     "cpf": "529.982.247-26"})
+    assert "Rui Santos" not in _por_nome(api.contatos_listar())  # nada salvo com erro
+
+
 def test_cpf_guardado_diferente_da_nota_avisa(api):
     r = _salvar(api, nome="ANA BEATRIZ MOREIRA", cpf=VALIDO)
     ana = _por_nome(r)["ANA BEATRIZ MOREIRA"]

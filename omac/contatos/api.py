@@ -263,6 +263,17 @@ class ContatosApi(ApiBase):
         return self._vista_cpf(contato_id)
 
     @seguro
+    def contatos_adicionar_responsavel(self, contato_id: str, linha: dict):
+        """Janela Emitir: o paciente sem responsável ganha um (mãe, pai...), e a nota passa a ser
+        no nome dele. `linha`: {"nome", "papel", "telefone"?, "cpf"?}, como no cadastro."""
+        with self._armazem.editar(esquema.CONTATOS) as d:
+            contatos = d["contatos"]
+            contato = ct.buscar(contatos, contato_id)
+            pessoa = ct.adicionar_responsavel(contatos, contato, dict(linha or {}), self._hoje())
+            contato["nota_para"] = pessoa["id"]
+        return {**self._vista_cpf(contato_id), "adicionado": pessoa["nome"]}
+
+    @seguro
     def contatos_salvar_nascimento(self, contato_id: str, pessoa_id: str, data: str):
         """Data de nascimento de uma pessoa da janela Emitir (o dependente, quase sempre). Vazio apaga."""
         with self._armazem.editar(esquema.CONTATOS) as d:

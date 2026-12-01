@@ -1747,6 +1747,23 @@
               <button class="btn" type="button" id="emitir-cancelar-cpf" data-acao="emitir-cancelar-cpf">Cancelar</button>
             </div>
           </form>
+          <!-- Paciente sem responsável (1.16.0): atalho para cadastrar a mãe, o pai... e emitir no nome dele. -->
+          <div class="faixa faixa-info" id="emitir-resp-oferta" hidden>
+            <svg class="ic"><use href="#i-pessoas"/></svg>
+            <div class="ag-sem-pix-corpo">
+              <span>A nota sai no nome de um responsável (mãe, pai…)?</span>
+              <button class="btn btn-peq" type="button" data-acao="emitir-resp-abrir"><svg class="ic"><use href="#i-mais"/></svg><span>Adicionar responsável</span></button>
+            </div>
+          </div>
+          <button class="btn btn-peq emitir-resp-link" type="button" id="emitir-resp-link" data-acao="emitir-resp-abrir" hidden><svg class="ic"><use href="#i-mais"/></svg><span>Responsável</span></button>
+          <form class="emitir-resp-form" id="form-emitir-resp" hidden>
+            <p class="emitir-resp-titulo" id="emitir-resp-titulo"></p>
+            <ul class="ct-resp-lista" id="emitir-resp-lista"></ul>
+            <div class="emitir-form-botoes">
+              <button class="btn btn-primario" type="submit">Guardar responsável</button>
+              <button class="btn" type="button" data-acao="emitir-resp-cancelar">Cancelar</button>
+            </div>
+          </form>
           <div class="emitir-dependente" id="emitir-dependente" hidden>
             <div class="emitir-dependente-cab">
               <span><span class="emitir-dependente-rotulo">Dependente:</span> <strong id="emitir-dep-nome"></strong></span>

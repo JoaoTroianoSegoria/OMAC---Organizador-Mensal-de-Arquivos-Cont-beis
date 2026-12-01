@@ -8,6 +8,9 @@
  *
  * O CPF que estiver numa nota já emitida aparece como sugestão, e só é guardado quando alguém
  * clica em "Usar este CPF". Tudo fica só neste computador.
+ *
+ * Paciente sem responsável (1.16.0): o atalho "Adicionar responsável" usa a mesma linha de
+ * responsável do cadastro (linhaDeResponsavel, contatos.js) e já deixa a nota no nome dele.
  */
 "use strict";
 
@@ -30,6 +33,10 @@ modulos.emitir = {
     $("#form-emitir-cpf").addEventListener("submit", (e) => { e.preventDefault(); salvarCpfDaEmissao($("#emitir-cpf-campo").value); });
     $("#form-emitir-dep").addEventListener("submit", (e) => { e.preventDefault(); salvarDependente(); });
     $("#emitir-categoria").addEventListener("change", (e) => escolherCategoriaDaEmissao(e.target.value));
+    $("#form-emitir-resp").addEventListener("submit", (e) => { e.preventDefault(); salvarResponsavelDaEmissao(); });
+    $("#emitir-resp-lista").addEventListener("change", (e) => {
+      if (e.target.classList.contains("ct-resp-nome")) preencherTelefoneDoResponsavel(e.target);
+    });
   },
 };
 
@@ -42,6 +49,8 @@ Object.assign(acoes, {
   "emitir-usar-sugestao": () => salvarCpfDaEmissao(pessoaDaEmissao().sugestao.cpf),
   "emitir-dep-alterar": () => abrirFormDependente(),
   "emitir-dep-cancelar": () => { $("#form-emitir-dep").hidden = true; },
+  "emitir-resp-abrir": abrirFormResponsavel,
+  "emitir-resp-cancelar": () => { $("#form-emitir-resp").hidden = true; desenharEmissao(); },
   "emitir-site": async () => { const r = await api().abrir_site_nota(); if (r.erro) mostrarToast(r.erro, { erro: true }); },
   "emitir-fechar": () => $("#emitir").close(),
 });
@@ -66,6 +75,7 @@ async function abrirEmissao(contatoId, atendimento = null) {
   linha.hidden = !atendimento;
   $("#emitir-site").hidden = !r.site;
   $("#form-emitir-dep").hidden = true;
+  $("#form-emitir-resp").hidden = true;
   desenharCategoriasDaEmissao();
   desenharEmissao();
   $("#emitir").showModal();
@@ -125,6 +135,12 @@ function desenharEmissao() {
   if (digitar) $("#emitir-cpf-campo").value = p.cpf || "";
   $("#emitir-erro").hidden = true;
 
+  // Sem responsável: com o CPF do paciente faltando, a faixa; com ele, só o botão pequeno.
+  const paciente = r.pessoas.find((x) => x.contato_id === r.id) || r.pessoas[0];
+  const semResponsavel = r.pessoas.length < 2 && $("#form-emitir-resp").hidden;
+  $("#emitir-resp-oferta").hidden = !semResponsavel || !!paciente.cpf;
+  $("#emitir-resp-link").hidden = !semResponsavel || !paciente.cpf;
+
   const dep = dependenteDaEmissao();
   $("#emitir-dependente").hidden = !dep;
   if (dep) {
@@ -174,6 +190,41 @@ async function salvarCpfDaEmissao(valor) {
   emissao.editando = false;
   desenharEmissao();
   mostrarToast(valor.trim() ? `CPF de ${p.nome} guardado.` : `CPF de ${p.nome} apagado.`);
+}
+
+/* ---------- Adicionar responsável (paciente sem nenhum) ---------- */
+
+async function abrirFormResponsavel() {
+  if (!contatos.lista.length) await carregarContatos(); // a lista de nomes do campo
+  const linha = linhaDeResponsavel(null);
+  linha.querySelector(".btn-linha")?.remove(); // o "tirar" do cadastro: aqui é o Cancelar
+  $("#emitir-resp-lista").replaceChildren(linha);
+  $("#emitir-resp-titulo").textContent = `Responsável de ${emissao.dados.nome}`;
+  $("#form-emitir-resp").hidden = false;
+  emissao.editando = false;
+  desenharEmissao();
+  linha.querySelector(".ct-resp-nome").focus();
+}
+
+async function salvarResponsavelDaEmissao() {
+  const li = $("#emitir-resp-lista li");
+  const r = await api().contatos_adicionar_responsavel(emissao.dados.id, {
+    nome: li.querySelector(".ct-resp-nome").value,
+    papel: li.querySelector(".ct-resp-papel").value,
+    telefone: li.querySelector(".ct-resp-tel").value,
+    cpf: li.querySelector(".ct-resp-cpf").value,
+  });
+  if (r.erro) {
+    $("#emitir-erro").textContent = r.erro;
+    $("#emitir-erro").hidden = false;
+    return;
+  }
+  lembrarDasMudancas(r);
+  emissao.escolhido = r.escolhido; // a nota já fica no nome do responsável
+  $("#form-emitir-resp").hidden = true;
+  desenharEmissao();
+  mostrarToast(`${r.adicionado} agora é responsável de ${r.nome}. A nota sai no nome de ${r.adicionado}.`);
+  if (!pessoaDaEmissao().cpf) $("#emitir-cpf-campo").focus();
 }
 
 /* ---------- Dependente: CPF e nascimento ---------- */
