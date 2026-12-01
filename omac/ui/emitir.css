@@ -37,3 +37,11 @@
 /* Título com o olho dos valores à direita */
 .emitir-topo { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
 .emitir-topo .olho { flex: none; }
+
+/* Adicionar responsável (1.16.0): o mesmo formulário de responsável do cadastro, sem o "tirar". */
+.emitir-resp-link { align-self: flex-start; }
+.emitir-resp-form {
+  display: flex; flex-direction: column; gap: .75rem;
+  padding: .9rem; border-radius: var(--raio-p); background: var(--vidro-forte);
+}
+.emitir-resp-titulo { margin: 0; font-weight: 600; }

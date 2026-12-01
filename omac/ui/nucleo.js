@@ -670,6 +670,7 @@ function ligarEventos() {
     if (e.key === "+" || e.key === "=") { e.preventDefault(); mudarFonte(1); }
     else if (e.key === "-" || e.key === "_") { e.preventDefault(); mudarFonte(-1); }
     else if (e.key === "0") { e.preventDefault(); mudarFonte(0); }
+    else if (e.key.toLowerCase() === "f" && !e.shiftKey && focarPesquisaDaTela()) e.preventDefault();
   });
 
   Object.values(modulos).forEach((m) => m.ligar?.());

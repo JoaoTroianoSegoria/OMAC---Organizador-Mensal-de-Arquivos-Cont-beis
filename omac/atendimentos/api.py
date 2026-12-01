@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date
 
 from .. import config
 from ..contatos import contatos as ct
@@ -21,42 +21,78 @@ class AtendimentosApi(ApiBase):
     def _atendimentos(self) -> list[dict]:
         return self._armazem.ler(esquema.ATENDIMENTOS)["atendimentos"]
 
-    def _vista_ficha(self, atendimentos: list[dict], ano: int, mes: int, notas: list | None,
-                     da_lista=None) -> list[dict]:
-        """Os atendimentos do mês prontos para a tela. As notas são ligadas olhando o mês inteiro
-        (todas as listas), como antes das listas; `da_lista(a)` escolhe quais vão para a tela."""
-        hoje = date.today()
+    def _organizar(self, atendimentos: list[dict], hoje: date) -> dict:
+        """De cada atendimento: a nota ligada, a situação da nota e o mês em que aparece na ficha.
+
+        As notas são ligadas mês a mês do atendimento (todas as listas juntas), como sempre foi.
+        Devolve {"por_id": {id: {...}}, "notas_lidas": bool, "valores": {número: centavos}}.
+        """
+        notas = self._servico_notas.todas()
         nomes = ct.nomes(self._armazem.ler(esquema.CONTATOS)["contatos"])
-        do_mes = fc.do_mes(atendimentos, ano, mes)
-        ligadas = fc.ligar_notas(do_mes, {a["id"]: nomes.get(a["contato_id"], "") for a in do_mes},
-                                 notas) if notas else {}
-        valores = {n.numero: int(round(n.valor * 100)) for n in notas or []}
+        notas_do_mes: dict[str, list] = {}
+        for n in notas or []:
+            notas_do_mes.setdefault(n.competencia.isoformat()[:7], []).append(n)
+        anos_com_notas = {n.competencia.year for n in notas or []}
+        grupos: dict[str, list[dict]] = {}
+        for a in atendimentos:
+            grupos.setdefault(a["data"][:7], []).append(a)
+        por_id = {}
+        for mes, grupo in grupos.items():
+            do_mes = notas_do_mes.get(mes)
+            ligadas = fc.ligar_notas(grupo, {a["id"]: nomes.get(a["contato_id"], "") for a in grupo},
+                                     do_mes) if do_mes else {}
+            sabe_da_nota = int(mes[:4]) in anos_com_notas
+            for a in grupo:
+                numero = ligadas.get(a["id"])
+                nota = fc.situacao_da_nota(a, numero)
+                pendente = fc.pendencia(a, nota, sabe_da_nota)
+                por_id[a["id"]] = {"nota_numero": numero, "nota_situacao": nota, "pendente": pendente,
+                                   "mes": fc.mes_na_ficha(a, pendente, hoje)}
+        return {"por_id": por_id, "notas_lidas": notas is not None,
+                "valores": {n.numero: int(round(n.valor * 100)) for n in notas or []}}
+
+    def _vista_ficha(self, atendimentos: list[dict], ano: int, mes: int, org: dict, hoje: date,
+                     da_lista=None) -> list[dict]:
+        """Os atendimentos que aparecem na ficha do mês, prontos para a tela: os do mês e os
+        pendentes de meses antes (no mês atual) ou pagos depois (no mês do pagamento).
+        `da_lista(a)` escolhe quais vão para a tela."""
+        chave = f"{ano:04d}-{mes:02d}"
+        nomes = ct.nomes(self._armazem.ler(esquema.CONTATOS)["contatos"])
         lista = []
-        for a in do_mes:
-            if da_lista and not da_lista(a):
+        for a in atendimentos:
+            info = org["por_id"][a["id"]]
+            if info["mes"] != chave or (da_lista and not da_lista(a)):
                 continue
-            nome = nomes.get(a["contato_id"], "(contato apagado)")
-            numero = ligadas.get(a["id"])
+            numero = info["nota_numero"]
             lista.append({
                 **a,
-                "nome": nome,
+                "nome": nomes.get(a["contato_id"], "(contato apagado)"),
                 "situacao": fc.situacao(a, hoje),
                 "forma_texto": fc.forma_por_extenso(a),
                 "nota_numero": numero,
-                "nota_valor_centavos": valores.get(numero),
-                "nota_situacao": fc.situacao_da_nota(a, numero),
+                "nota_valor_centavos": org["valores"].get(numero),
+                "nota_situacao": info["nota_situacao"],
+                "de_outro_mes": fc.de_outro_mes(a, info["pendente"], chave),
             })
         lista.sort(key=lambda a: (a["data"], normalizar(a["nome"])))
         return lista
 
     def _lista_ficha(self, ano: int, mes: int, lista_id: str = "") -> dict:
+        hoje = self._hoje()
         dados = self._armazem.ler(esquema.ATENDIMENTOS)
         atendimentos = dados["atendimentos"]
         listas = lst.todas(dados)
         lista_id = lst.certa(lista_id, listas)
-        notas = self._servico_notas.do_mes(ano, mes)
-        lista = self._vista_ficha(atendimentos, ano, mes, notas, lambda a: lst.da(a, listas) == lista_id)
-        do_mes = fc.do_mes(atendimentos, ano, mes)
+        org = self._organizar(atendimentos, hoje)
+        lista = self._vista_ficha(atendimentos, ano, mes, org, hoje, lambda a: lst.da(a, listas) == lista_id)
+        chave = f"{ano:04d}-{mes:02d}"
+        mes_de = lambda a: org["por_id"][a["id"]]["mes"]  # noqa: E731
+        da_lista = lst.filtrar(atendimentos, listas, lista_id)
+        # Os deste mês que estão em outra lista do mês (pendentes ou pagos depois): a faixa avisa.
+        foram: dict[str, int] = {}
+        for a in da_lista:
+            if a["data"][:7] == chave and mes_de(a) != chave:
+                foram[mes_de(a)] = foram.get(mes_de(a), 0) + 1
         contatos = self._armazem.ler(esquema.CONTATOS)["contatos"]
         nomes = ct.nomes(contatos)
         tratamentos = self._armazem.ler(esquema.TRATAMENTOS)["tratamentos"]
@@ -64,18 +100,33 @@ class AtendimentosApi(ApiBase):
             "ano": ano,
             "mes": mes,
             "lista_id": lista_id,
-            "listas": [{**item, "qtd": len(lst.filtrar(do_mes, listas, item["id"])),
+            "listas": [{**item, "qtd": sum(mes_de(a) == chave for a in lst.filtrar(atendimentos, listas, item["id"])),
                         "total": len(lst.filtrar(atendimentos, listas, item["id"]))} for item in listas],
             "atendimentos": lista,
             "totais": fc.totais(lista),
-            "meses": fc.meses(lst.filtrar(atendimentos, listas, lista_id)),
+            "meses": _contar_meses(mes_de(a) for a in da_lista),
+            "foram_para": [{"ano": int(m[:4]), "mes": int(m[5:7]), "qtd": n} for m, n in sorted(foram.items())],
             "nomes": sorted(nomes.values(), key=normalizar),
             # Paciente de orto em tratamento escolhido no campo já vem com a manutenção e o valor.
             "orto": {nomes[t["contato_id"]]: t["valor_centavos"] for t in tratamentos
                      if t["contato_id"] in nomes and orto.situacao(t) == orto.ATIVO},
-            "notas_lidas": notas is not None,
+            "notas_lidas": org["notas_lidas"],
             "sem_nota_por_padrao": sorted(fc.SEM_NOTA_POR_PADRAO),
         }
+
+    def _mes_do_atendimento(self, atendimento_id: str) -> str:
+        """"AAAA-MM" da lista em que o atendimento aparece agora ("" se não existe)."""
+        atendimentos = self._atendimentos()
+        info = self._organizar(atendimentos, self._hoje())["por_id"].get(atendimento_id)
+        return info["mes"] if info else ""
+
+    def _lista_com_saida(self, atendimento_id: str, ano: int, mes: int, lista_id: str, nome: str = "") -> dict:
+        """A lista do mês aberto; se o atendimento mexido foi para a lista de outro mês, diz qual."""
+        r = self._lista_ficha(ano, mes, lista_id)
+        agora = self._mes_do_atendimento(atendimento_id)
+        if agora and agora != f"{ano:04d}-{mes:02d}":
+            r["saiu"] = {"nome": nome, "ano": int(agora[:4]), "mes": int(agora[5:7])}
+        return r
 
     def _editar_ficha(self, mudar) -> None:
         with self._armazem.editar(esquema.ATENDIMENTOS) as d:
@@ -111,13 +162,18 @@ class AtendimentosApi(ApiBase):
     def atendimentos_salvar(self, dados: dict, atendimento_id: str | None = None):
         """O paciente é escolhido pelo nome: um nome que não existe vira contato novo.
 
-        Devolve a lista do mês do atendimento salvo, que pode ser outro mês.
+        Devolve a lista do mês em que o atendimento salvo aparece, que pode ser outro mês.
+        `dados["vendo"]` ("AAAA-MM", a lista aberta na tela): quem estava nela e só resolveu a
+        pendência (pagou, nota emitida) não leva a tela junto; a resposta diz para onde ele foi.
         """
-        hoje = date.today()
+        hoje = self._hoje()
         if not " ".join(str(dados.get("nome") or "").split()):
             return {"erro": "Diga o nome do paciente."}
         fc.validar(dados)  # antes de criar um contato para um atendimento que nem vai ser salvo
         salvo = {}
+        vendo = str(dados.get("vendo") or "")
+        antes_data = fc.buscar(self._atendimentos(), atendimento_id)["data"][:7] if atendimento_id else ""
+        antes_mes = self._mes_do_atendimento(atendimento_id) if atendimento_id else ""
         with self._armazem.editar(esquema.CONTATOS) as d:
             contatos = d["contatos"]
             contato = ct.obter(contatos, dados.get("nome"), "", hoje)
@@ -133,8 +189,13 @@ class AtendimentosApi(ApiBase):
                 atendimento["lista_id"] = lst.certa(dados.get("lista_id"), listas)
             salvo.update(atendimento, lista_id=lst.da(atendimento, listas))
         marcado = self._atendido_pela_ficha(contato["id"], salvo, hoje)
-        return {**self._lista_ficha(int(salvo["data"][:4]), int(salvo["data"][5:7]), salvo["lista_id"]),
-                "atendido_marcado": contato["nome"] if marcado else ""}
+        agora = self._mes_do_atendimento(salvo["id"])
+        fica = bool(vendo) and antes_mes == vendo and salvo["data"][:7] == antes_data
+        destino = vendo if fica else agora
+        r = self._lista_ficha(int(destino[:4]), int(destino[5:7]), salvo["lista_id"])
+        if fica and agora != vendo:
+            r["saiu"] = {"nome": contato["nome"], "ano": int(agora[:4]), "mes": int(agora[5:7])}
+        return {**r, "atendido_marcado": contato["nome"] if marcado else ""}
 
     def _atendido_pela_ficha(self, contato_id: str, atendimento: dict, hoje: date) -> bool:
         """Atendimento de manutenção de quem está em Tratamentos: marca o Atendido do mês, com o dia
@@ -176,8 +237,11 @@ class AtendimentosApi(ApiBase):
 
     @seguro
     def atendimentos_marcar_pago(self, atendimento_id: str, pago: bool, ano: int, mes: int, lista_id: str = ""):
-        self._editar_ficha(lambda lista: fc.marcar_pago(fc.buscar(lista, atendimento_id), bool(pago), date.today()))
-        return self._lista_ficha(int(ano), int(mes), lista_id)
+        hoje = self._hoje()
+        self._editar_ficha(lambda lista: fc.marcar_pago(fc.buscar(lista, atendimento_id), bool(pago), hoje))
+        a = fc.buscar(self._atendimentos(), atendimento_id)
+        nome = self._nomes_dos_contatos().get(a["contato_id"], "")
+        return self._lista_com_saida(atendimento_id, int(ano), int(mes), lista_id, nome)
 
     @seguro
     def atendimentos_apagar(self, atendimento_id: str, ano: int, mes: int, lista_id: str = ""):
@@ -205,8 +269,9 @@ class AtendimentosApi(ApiBase):
         dados = self._armazem.ler(esquema.ATENDIMENTOS)
         listas = lst.todas(dados)
         lista_id = lst.certa(lista_id, listas)
-        lista = self._vista_ficha(dados["atendimentos"], ano, mes, self._servico_notas.do_mes(ano, mes),
-                                  lambda a: lst.da(a, listas) == lista_id)
+        hoje = self._hoje()
+        org = self._organizar(dados["atendimentos"], hoje)
+        lista = self._vista_ficha(dados["atendimentos"], ano, mes, org, hoje, lambda a: lst.da(a, listas) == lista_id)
         nome_lista = lst.nome_de(listas, lista_id) if len(listas) > 1 else ""
         destino = self._dialogo_salvar(exp.nome_sugerido(ano, mes, nome_lista), "xlsx", "Planilha do Excel")
         if destino is None:
@@ -222,9 +287,15 @@ class AtendimentosApi(ApiBase):
 
     @widget("atendimentos", "Atendimentos do mês", ordem=40)
     def _widget_atendimentos(self, hoje: date) -> dict:
-        anterior = hoje.replace(day=1) - timedelta(days=1)
+        # A ficha do mês já traz os pendentes dos meses antes (1.16.0): eles entram nos totais.
         atendimentos = self._atendimentos()
-        lista = self._vista_ficha(atendimentos, hoje.year, hoje.month, self._servico_notas.do_mes(hoje.year, hoje.month))
-        mes_passado = [a for a in fc.do_mes(atendimentos, anterior.year, anterior.month)
-                       if fc.situacao(a, hoje) == fc.NAO_PAGO]
-        return {**fc.totais(lista), "qtd": len(lista), "nao_pagos_mes_passado": len(mes_passado)}
+        lista = self._vista_ficha(atendimentos, hoje.year, hoje.month, self._organizar(atendimentos, hoje), hoje)
+        return {**fc.totais(lista), "qtd": len(lista)}
+
+
+def _contar_meses(chaves) -> list[tuple[int, int, int]]:
+    """[(ano, mês, quantidade)] das listas com atendimento, do mês mais antigo ao mais novo."""
+    contagem: dict[str, int] = {}
+    for chave in chaves:
+        contagem[chave] = contagem.get(chave, 0) + 1
+    return [(int(c[:4]), int(c[5:7]), n) for c, n in sorted(contagem.items())]

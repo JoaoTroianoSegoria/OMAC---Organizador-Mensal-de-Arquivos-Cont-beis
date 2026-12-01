@@ -1,11 +1,13 @@
 """1.14.0: várias listas na ficha de atendimentos (ex.: Brasília e São Paulo)."""
 
 import json
+from datetime import date
 
 import pytest
 
 from omac import config, sistema
 from omac.app import Api
+from omac.nucleo import ApiBase
 from omac.atendimentos import exportar as exp
 from omac.atendimentos import listas as lst
 from omac.dados import esquema
@@ -17,6 +19,8 @@ def api(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
     monkeypatch.setenv("APPDATA", str(tmp_path / "cfg"))
     monkeypatch.setattr(sistema, "abrir_link", lambda u: None)
+    # Dia fixo no meio de novembro: os exemplos são de novembro de 2026 (a virada do mês tem testes próprios).
+    monkeypatch.setattr(ApiBase, "_hoje", lambda self: date(2026, 11, 20))
     return Api()
 
 

@@ -9,7 +9,7 @@
 const contatos = {
   lista: [],
   aConferir: [],
-  busca: "",
+  pesquisa: null, // criarPesquisa (pesquisa.js)
   filtro: "todos",
   editando: null, // contato aberto na janela
   orto: false,
@@ -27,9 +27,13 @@ modulos.contatos = {
     $("#form-contato").addEventListener("submit", salvarContato);
     $("#ct-tem-responsaveis").addEventListener("change", mostrarResponsaveisDoContato);
     $("#ct-nome").addEventListener("change", carregarSeJaExiste);
-    // Desenha quando a pessoa para de digitar, e não a cada letra (lista longa em PC fraco).
-    const desenharDepois = depoisDeDigitar(desenharContatos);
-    $("#ct-busca").addEventListener("input", (e) => { contatos.busca = e.target.value; desenharDepois(); });
+    contatos.pesquisa = criarPesquisa("#ct-busca", {
+      campos: [
+        { rotulo: "nome", valor: (c) => c.nome },
+        { rotulo: "telefone", valor: (c) => c.telefone },
+      ],
+      aoMudar: desenharContatos,
+    });
     $("#ct-resp-lista").addEventListener("change", (e) => {
       if (e.target.classList.contains("ct-resp-nome")) preencherTelefoneDoResponsavel(e.target);
     });
@@ -73,10 +77,7 @@ function aplicarContatos(r) {
 function passaNaBusca(c) {
   if (contatos.filtro === "orto" && !c.tratamento) return false;
   if (contatos.filtro === "sem_telefone" && c.telefone) return false;
-  const busca = normalizarNome(contatos.busca);
-  if (!busca) return true;
-  const digitos = contatos.busca.replace(/\D/g, "");
-  return normalizarNome(c.nome).includes(busca) || (digitos.length >= 3 && c.telefone.includes(digitos));
+  return contatos.pesquisa.passa(c);
 }
 
 function etiqueta(textoDela, classe = "") {

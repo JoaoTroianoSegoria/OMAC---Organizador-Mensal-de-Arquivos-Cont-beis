@@ -54,7 +54,7 @@
     /* Os scripts da tela, na ordem. Carregam um por vez e, se o servidor falhar, tentam de novo:
      * no .exe de 32 bits o servidor interno às vezes recusa os primeiros pedidos quando chegam
      * muitos juntos. Quem precisa de todos carregados usa omacQuandoPronto(fn). */
-    const OMAC_SCRIPTS = ["nucleo.js", "relatorio.js", "notas.js", "extrato.js", "lembretes.js", "modelos.js",
+    const OMAC_SCRIPTS = ["nucleo.js", "pesquisa.js", "relatorio.js", "notas.js", "extrato.js", "lembretes.js", "modelos.js",
       "contatos.js", "tratamentos.js", "atendimentos.js", "backup.js", "resumo.js", "inicio.js", "atualizacao.js",
       "configuracoes.js", "cfg-menu.js", "emitir.js", "menu.js", "mensagem.js", "textos.js", "ficha.js"];
     const OMAC_TENTATIVAS = 4;
@@ -766,11 +766,17 @@
           </div>
         </header>
 
-        <div class="escolhas abas" id="ag-abas">
-          <button class="escolha" data-acao="ag-aba" data-aba="ativos" aria-pressed="true">Em tratamento <span class="ag-qtd" id="ag-qtd-ativos"></span></button>
-          <button class="escolha" data-acao="ag-aba" data-aba="altas" aria-pressed="false">Alta temporária <span class="ag-qtd" id="ag-qtd-altas"></span></button>
-          <button class="escolha" data-acao="ag-aba" data-aba="finalizados" aria-pressed="false">Finalizados <span class="ag-qtd" id="ag-qtd-finalizados"></span></button>
-          <button class="escolha" data-acao="ag-aba" data-aba="historico" aria-pressed="false">Histórico</button>
+        <div class="linha-pesquisa ag-abas-linha">
+          <div class="escolhas abas" id="ag-abas">
+            <button class="escolha" data-acao="ag-aba" data-aba="ativos" aria-pressed="true">Em tratamento <span class="ag-qtd" id="ag-qtd-ativos"></span></button>
+            <button class="escolha" data-acao="ag-aba" data-aba="altas" aria-pressed="false">Alta temporária <span class="ag-qtd" id="ag-qtd-altas"></span></button>
+            <button class="escolha" data-acao="ag-aba" data-aba="finalizados" aria-pressed="false">Finalizados <span class="ag-qtd" id="ag-qtd-finalizados"></span></button>
+            <button class="escolha" data-acao="ag-aba" data-aba="historico" aria-pressed="false">Histórico</button>
+          </div>
+          <label class="caixa-pesquisa">
+            <svg class="ic"><use href="#i-busca"/></svg>
+            <input id="ag-busca" type="search" autocomplete="off" spellcheck="false" aria-label="Pesquisar pacientes nesta aba">
+          </label>
         </div>
 
         <!-- Em tratamento -->
@@ -953,7 +959,7 @@
             <label class="rotulo-campo" for="pg-sel-ano">Ano</label>
             <span class="select"><select id="pg-sel-ano"></select></span>
           </div>
-          <p class="dica pg-barra-dica">Sem marcar até o fim do mês, o pagamento aparece como <strong>não pago</strong>.</p>
+          <p class="dica pg-barra-dica">Sem marcar até o fim do mês, o pagamento aparece como <strong>não pago</strong>. Quem não pagou, ou pagou e está sem a nota, passa para a lista do mês seguinte com a <span class="pg-data-outro-mes">data em vermelho</span>.</p>
         </div>
 
         <div class="pg-listas" id="pg-listas">
@@ -989,11 +995,26 @@
           </div>
         </div>
 
-        <div class="escolhas ag-filtros" id="pg-filtros">
-          <button class="escolha" data-acao="pg-filtro" data-filtro="todos">Todos</button>
-          <button class="escolha" data-acao="pg-filtro" data-filtro="aguardando">Aguardando</button>
-          <button class="escolha" data-acao="pg-filtro" data-filtro="nao_pago">Não pagos</button>
-          <button class="escolha" data-acao="pg-filtro" data-filtro="sem_nota">Sem nota</button>
+        <!-- Os deste mês que passaram para a lista de outro mês (pendentes ou pagos depois) -->
+        <div class="faixa faixa-info vidro" id="pg-foram" hidden>
+          <svg class="ic"><use href="#i-relogio"/></svg>
+          <div class="pg-faixa-corpo">
+            <span id="pg-foram-texto"></span>
+            <button class="btn btn-peq" type="button" data-acao="pg-ir-mes" id="pg-foram-ir"></button>
+          </div>
+        </div>
+
+        <div class="linha-pesquisa" id="pg-filtros-linha">
+          <label class="caixa-pesquisa">
+            <svg class="ic"><use href="#i-busca"/></svg>
+            <input id="pg-busca" type="search" autocomplete="off" spellcheck="false" aria-label="Pesquisar atendimentos do mês">
+          </label>
+          <div class="escolhas ag-filtros" id="pg-filtros">
+            <button class="escolha" data-acao="pg-filtro" data-filtro="todos">Todos</button>
+            <button class="escolha" data-acao="pg-filtro" data-filtro="aguardando">Aguardando</button>
+            <button class="escolha" data-acao="pg-filtro" data-filtro="nao_pago">Não pagos</button>
+            <button class="escolha" data-acao="pg-filtro" data-filtro="sem_nota">Sem nota</button>
+          </div>
         </div>
 
         <div class="tabela-caixa vidro" id="pg-caixa">
@@ -1724,6 +1745,23 @@
             <div class="emitir-form-botoes">
               <button class="btn btn-primario" type="submit">Salvar CPF</button>
               <button class="btn" type="button" id="emitir-cancelar-cpf" data-acao="emitir-cancelar-cpf">Cancelar</button>
+            </div>
+          </form>
+          <!-- Paciente sem responsável (1.16.0): atalho para cadastrar a mãe, o pai... e emitir no nome dele. -->
+          <div class="faixa faixa-info" id="emitir-resp-oferta" hidden>
+            <svg class="ic"><use href="#i-pessoas"/></svg>
+            <div class="ag-sem-pix-corpo">
+              <span>A nota sai no nome de um responsável (mãe, pai…)?</span>
+              <button class="btn btn-peq" type="button" data-acao="emitir-resp-abrir"><svg class="ic"><use href="#i-mais"/></svg><span>Adicionar responsável</span></button>
+            </div>
+          </div>
+          <button class="btn btn-peq emitir-resp-link" type="button" id="emitir-resp-link" data-acao="emitir-resp-abrir" hidden><svg class="ic"><use href="#i-mais"/></svg><span>Responsável</span></button>
+          <form class="emitir-resp-form" id="form-emitir-resp" hidden>
+            <p class="emitir-resp-titulo" id="emitir-resp-titulo"></p>
+            <ul class="ct-resp-lista" id="emitir-resp-lista"></ul>
+            <div class="emitir-form-botoes">
+              <button class="btn btn-primario" type="submit">Guardar responsável</button>
+              <button class="btn" type="button" data-acao="emitir-resp-cancelar">Cancelar</button>
             </div>
           </form>
           <div class="emitir-dependente" id="emitir-dependente" hidden>

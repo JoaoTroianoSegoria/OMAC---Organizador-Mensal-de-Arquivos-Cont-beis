@@ -8,6 +8,10 @@
  *
  * Listas (1.14.0): abas que separam a ficha (ex.: Brasília e São Paulo). Totais, meses e a
  * planilha são da lista aberta; o Python liga as notas olhando todas.
+ *
+ * Virada do mês (1.16.0): o pendente (não pago, ou pago sem a nota) passa para a lista do mês
+ * atual com a data em vermelho; resolvido, volta para o mês dele (ou fica no do pagamento).
+ * Quem decide é o Python (atendimentos/ficha.py); aqui só mostra.
  */
 "use strict";
 
@@ -50,6 +54,17 @@ modulos.atendimentos = {
       vizinha.focus();
       abrirLista(vizinha.dataset.id);
     });
+    ficha.pesquisa = criarPesquisa("#pg-busca", {
+      campos: [
+        { rotulo: "nome", valor: (a) => a.nome },
+        { rotulo: "data", valor: (a) => dataBR(a.data) },
+        { rotulo: "tratamento", valor: (a) => a.tratamento },
+        { rotulo: "pagamento", valor: (a) => a.forma_texto },
+        { rotulo: "valor", valor: (a) => a.valor_centavos, tipo: "dinheiro" },
+      ],
+      placeholder: "Nome, data, valor, tratamento…", // os cinco não cabem ao lado dos filtros
+      aoMudar: desenharFicha,
+    });
     $("#pg-nome").addEventListener("change", sugerirDaOrtodontia);
     $("#pg-nome").addEventListener("input", avisarContatoNovo);
     $("#pg-sel-mes").addEventListener("change", (e) => irParaMesDaFicha(ficha.ano, Number(e.target.value)));
@@ -72,10 +87,12 @@ Object.assign(acoes, {
   "pg-nota": (alvo) => { ficha.notaSugerida = false; escolherNota(alvo.dataset.nota); },
   "pg-pago": marcarPagoNaLista,
   "pg-filtro": (alvo) => { ficha.filtro = alvo.dataset.filtro; desenharFicha(); },
+  "pg-limpar-pesquisa": () => { ficha.pesquisa.limpar(); $("#pg-busca").focus(); },
   "pg-excluir": excluirAtendimento,
   "pg-exportar": exportarFicha,
   "pg-tirar-tratamento": (alvo) => tirarTratamento(alvo.dataset.nome),
   "pg-lista": (alvo) => abrirLista(alvo.dataset.id),
+  "pg-ir-mes": (alvo) => irParaMesDaFicha(Number(alvo.dataset.ano), Number(alvo.dataset.mes)),
   "pg-lista-nova": () => abrirJanelaDaLista(null),
   "pg-lista-editar": () => abrirJanelaDaLista(ficha.listas.find((l) => l.id === ficha.lista)),
   "pg-lista-apagar": apagarLista,
@@ -101,7 +118,55 @@ function aplicarFicha(r) {
   ficha.totais = r.totais;
   ficha.meses = r.meses;
   ficha.notasLidas = r.notas_lidas;
+  ficha.foramPara = r.foram_para || [];
   desenharSeMudou("ficha", r, desenharFicha);
+  if (r.saiu) avisarQueSaiu(r.saiu);
+}
+
+const nomeDoMesDaFicha = (ano, mes) => `${MESES[mes - 1].toLowerCase()}${ano !== ficha.ano ? ` de ${ano}` : ""}`;
+
+/* O atendimento mexido foi para a lista de outro mês (pagou, nota emitida, tirou o pago...). */
+function avisarQueSaiu(saiu) {
+  const antes = saiu.ano < ficha.ano || (saiu.ano === ficha.ano && saiu.mes < ficha.mes);
+  mostrarToast(`${saiu.nome} ${antes ? "voltou para" : "passou para"} a lista de ${nomeDoMesDaFicha(saiu.ano, saiu.mes)}.`, {
+    acoes: [["Ver", () => irParaMesDaFicha(saiu.ano, saiu.mes)]],
+  });
+}
+
+/* A faixa do mês de onde saíram atendimentos (ainda pendentes, ou pagos num mês depois). */
+function desenharForam() {
+  const foram = ficha.foramPara;
+  $("#pg-foram").hidden = foram.length === 0;
+  if (!foram.length) return;
+  const total = foram.reduce((soma, f) => soma + f.qtd, 0);
+  const onde = foram.map((f) => nomeDoMesDaFicha(f.ano, f.mes));
+  const ondeTexto = onde.length > 1 ? `${onde.slice(0, -1).join(", ")} e ${onde[onde.length - 1]}` : onde[0];
+  $("#pg-foram-texto").textContent = total === 1
+    ? `1 atendimento de ${MESES[ficha.mes - 1].toLowerCase()} está na lista de ${ondeTexto} (ainda pendente, ou pago depois).`
+    : `${total} atendimentos de ${MESES[ficha.mes - 1].toLowerCase()} estão na lista de ${ondeTexto} (ainda pendentes, ou pagos depois).`;
+  const ultimo = foram[foram.length - 1]; // o mais novo: quase sempre o mês atual
+  const ir = $("#pg-foram-ir");
+  ir.dataset.ano = String(ultimo.ano);
+  ir.dataset.mes = String(ultimo.mes);
+  ir.textContent = `Ver em ${nomeDoMesDaFicha(ultimo.ano, ultimo.mes)}`;
+}
+
+const MOTIVO_DE_OUTRO_MES = {
+  nao_pago: "ainda não pago",
+  sem_nota: "falta a nota",
+  pago_depois: "pago depois",
+};
+
+/* A data do atendimento; a de um mês antes vem em vermelho, com o ano e o motivo. */
+function celulaDaData(a) {
+  if (!a.de_outro_mes) return celula(dataBR(a.data).slice(0, 5), "c-data");
+  const [ano, mes] = a.data.split("-").map(Number);
+  const td = celula(`${dataBR(a.data).slice(0, 6)}${String(ano).slice(2)}`, "c-data pg-data-outro-mes");
+  const motivo = a.de_outro_mes === "pago_depois"
+    ? `pago em ${MESES[ficha.mes - 1].toLowerCase()}` : MOTIVO_DE_OUTRO_MES[a.de_outro_mes];
+  td.title = `Atendimento de ${MESES[mes - 1].toLowerCase()} de ${ano}: ${motivo}`;
+  td.prepend(Object.assign(document.createElement("span"), { className: "so-leitor", textContent: `${td.title}. ` }));
+  return td;
 }
 
 function seletoresDaFicha() {
@@ -117,10 +182,10 @@ function seletoresDaFicha() {
 }
 
 function passaNoFiltro(a) {
-  if (ficha.filtro === "aguardando") return a.situacao === "aguardando";
-  if (ficha.filtro === "nao_pago") return a.situacao === "nao_pago";
-  if (ficha.filtro === "sem_nota") return a.nota_situacao === "falta";
-  return true;
+  if (ficha.filtro === "aguardando" && a.situacao !== "aguardando") return false;
+  if (ficha.filtro === "nao_pago" && a.situacao !== "nao_pago") return false;
+  if (ficha.filtro === "sem_nota" && a.nota_situacao !== "falta") return false;
+  return ficha.pesquisa.passa(a);
 }
 
 function desenharFicha() {
@@ -133,13 +198,14 @@ function desenharFicha() {
   $("#pg-nao-pago").replaceChildren(dinheiro(t.nao_pago_centavos));
   $("#pg-sem-nota").textContent = String(t.sem_nota);
   $("#pg-resumo").hidden = vazio;
-  $("#pg-filtros").hidden = vazio;
+  $("#pg-filtros-linha").hidden = vazio;
   $("#pg-caixa").hidden = vazio;
   $("#pg-vazio").hidden = !vazio;
   if (ficha.listas.length > 1) $("#pg-vazio-titulo").textContent = `Nenhum atendimento de ${nomeDaLista(ficha.lista)} neste mês`;
   else $("#pg-vazio-titulo").textContent = "Nenhum atendimento neste mês";
   $("#pg-exportar").disabled = vazio;
   $("#pg-sem-pasta").hidden = vazio || ficha.notasLidas;
+  desenharForam();
   $$("#pg-filtros .escolha").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.filtro === ficha.filtro)));
 
   desenharListas();
@@ -147,8 +213,9 @@ function desenharFicha() {
   const visiveis = ficha.atendimentos.filter(passaNoFiltro);
   if (visiveis.length === 0) {
     const tr = document.createElement("tr");
-    const td = celula("Nenhum atendimento neste filtro.", "ag-nada");
+    const td = celula(ficha.pesquisa.ativa() ? `Nenhum atendimento com “${ficha.pesquisa.texto.trim()}”` : "Nenhum atendimento neste filtro.", "ag-nada");
     td.colSpan = 8;
+    if (ficha.pesquisa.ativa()) td.append(" ", botaoLimparPesquisa("pg-limpar-pesquisa"));
     tr.append(td);
     $("#pg-corpo").replaceChildren(tr);
     return;
@@ -206,7 +273,7 @@ function linhaDoAtendimento(a) {
     tdPago,
     celula(nomeComFicha(a.nome, a.contato_id)),
     a.tratamento ? celula(a.tratamento, "pg-c-tratamento") : celula("—", "pg-c-tratamento ag-sem-dado"),
-    celula(dataBR(a.data).slice(0, 5), "c-data"),
+    celulaDaData(a),
     a.valor_centavos == null ? celula("Sem valor", "c-valor ag-sem-dado") : celula(dinheiro(a.valor_centavos), "c-valor"),
     a.forma_texto ? celula(a.forma_texto, "pg-c-forma") : celula("—", "pg-c-forma ag-sem-dado"),
     tdNota,
@@ -359,6 +426,7 @@ async function salvarAtendimento(e) {
     pago: $("#pg-pago").checked,
     nota: ficha.nota,
     lista_id: ficha.listas.length > 1 ? $("#pg-lista-sel").value : ficha.lista,
+    vendo: `${ficha.ano}-${String(ficha.mes).padStart(2, "0")}`,
   }, anterior ? anterior.id : null);
   if (r.erro) {
     $("#pg-atendimento-erro").textContent = r.erro;
@@ -369,7 +437,7 @@ async function salvarAtendimento(e) {
   const outroMes = r.ano !== ficha.ano || r.mes !== ficha.mes;
   const outraLista = r.lista_id !== ficha.lista;
   aplicarFicha(r);
-  if (outroMes) mostrarToast(`O atendimento foi para ${MESES[r.mes - 1]} de ${r.ano}, o mês da data dele.`);
+  if (outroMes) mostrarToast(`O atendimento está na lista de ${MESES[r.mes - 1]} de ${r.ano}.`);
   if (outraLista) mostrarToast(`O atendimento está na lista ${nomeDaLista(r.lista_id)}.`);
   // Manutenção de paciente de orto: o Atendido de Tratamentos foi marcado junto.
   if (r.atendido_marcado) mostrarToast(`${r.atendido_marcado} ficou como atendido em Tratamentos neste mês.`);

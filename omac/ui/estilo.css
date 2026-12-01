@@ -711,3 +711,19 @@ input[type="range"] { flex: 1; accent-color: var(--acento); height: 2rem; cursor
 [data-contraste="alto"] .etiqueta-erro { color: var(--texto); background: none; }
 [data-contraste="alto"] .logo { background: var(--acento); color: var(--acento-texto); box-shadow: none; }
 [data-contraste="alto"] :focus-visible { outline-width: 4px; }
+
+/* ---------- Barra de pesquisa das listas (pesquisa.js, 1.16.0) ---------- */
+.linha-pesquisa { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; }
+.linha-pesquisa > .escolhas { align-self: auto; }
+.caixa-pesquisa {
+  display: flex; align-items: center; gap: .5rem;
+  flex: 1 1 15rem; max-width: 28rem; min-width: 0;
+  padding: .1rem .75rem; border-radius: var(--raio-m);
+  border: 1px solid var(--linha); background: var(--vidro-forte);
+}
+.caixa-pesquisa:focus-within { outline: 3px solid var(--foco); outline-offset: 1px; }
+.caixa-pesquisa .ic { width: 1.1rem; height: 1.1rem; color: var(--texto-3); flex: none; }
+.caixa-pesquisa input { flex: 1; min-width: 0; border: 0; background: transparent; padding: .55rem 0; outline: none; }
+.ag-abas-linha .caixa-pesquisa { margin-left: auto; flex-basis: 12rem; }
+[data-visual="otimizado"] .caixa-pesquisa { background: var(--solido-2); }
+[data-contraste="alto"] .caixa-pesquisa { border-color: var(--texto); }

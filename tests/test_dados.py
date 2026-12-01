@@ -8,6 +8,7 @@ import pytest
 
 from omac import config, sistema
 from omac.app import Api
+from omac.nucleo import ApiBase
 from omac.dados import Armazem, DadosIlegiveis, esquema, migracoes
 
 HOJE = date(2026, 11, 17)
@@ -258,7 +259,8 @@ def pasta_dados(tmp_path, monkeypatch):
     return config.pasta_dados()
 
 
-def test_app_abre_com_os_dados_da_1_5(pasta_dados, tmp_path):
+def test_app_abre_com_os_dados_da_1_5(pasta_dados, tmp_path, monkeypatch):
+    monkeypatch.setattr(ApiBase, "_hoje", lambda self: date(2026, 11, 20))  # a ficha de novembro, vista em novembro
     origem = _pasta_1_5(tmp_path)
     pasta_dados.parent.mkdir(parents=True, exist_ok=True)
     os.rename(origem, pasta_dados)

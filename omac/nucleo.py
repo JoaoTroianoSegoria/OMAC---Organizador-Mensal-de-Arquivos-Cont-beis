@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 import traceback
+from datetime import date
 from functools import wraps
 from pathlib import Path
 
@@ -52,6 +53,10 @@ class ApiBase:
         self._cfg = config.carregar()
         self._trava = threading.Lock()
         self._servico_notas = ServicoNotas(lambda: self._cfg["pasta_notas"], self._progresso, self._regras_notas)
+
+    def _hoje(self) -> date:
+        """O dia de hoje (os testes trocam por um dia fixo)."""
+        return date.today()
 
     def _regras_notas(self) -> Regras:
         """Como ler as notas, das Configurações (formato do nome do arquivo e serviço esperado)."""
