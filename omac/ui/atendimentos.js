@@ -50,6 +50,15 @@ modulos.atendimentos = {
       vizinha.focus();
       abrirLista(vizinha.dataset.id);
     });
+    ficha.pesquisa = criarPesquisa("#pg-busca", {
+      campos: [
+        { rotulo: "nome", valor: (a) => a.nome },
+        { rotulo: "data", valor: (a) => dataBR(a.data) },
+        { rotulo: "tratamento", valor: (a) => a.tratamento },
+        { rotulo: "pagamento", valor: (a) => a.forma_texto },
+      ],
+      aoMudar: desenharFicha,
+    });
     $("#pg-nome").addEventListener("change", sugerirDaOrtodontia);
     $("#pg-nome").addEventListener("input", avisarContatoNovo);
     $("#pg-sel-mes").addEventListener("change", (e) => irParaMesDaFicha(ficha.ano, Number(e.target.value)));
@@ -72,6 +81,7 @@ Object.assign(acoes, {
   "pg-nota": (alvo) => { ficha.notaSugerida = false; escolherNota(alvo.dataset.nota); },
   "pg-pago": marcarPagoNaLista,
   "pg-filtro": (alvo) => { ficha.filtro = alvo.dataset.filtro; desenharFicha(); },
+  "pg-limpar-pesquisa": () => { ficha.pesquisa.limpar(); $("#pg-busca").focus(); },
   "pg-excluir": excluirAtendimento,
   "pg-exportar": exportarFicha,
   "pg-tirar-tratamento": (alvo) => tirarTratamento(alvo.dataset.nome),
@@ -117,10 +127,10 @@ function seletoresDaFicha() {
 }
 
 function passaNoFiltro(a) {
-  if (ficha.filtro === "aguardando") return a.situacao === "aguardando";
-  if (ficha.filtro === "nao_pago") return a.situacao === "nao_pago";
-  if (ficha.filtro === "sem_nota") return a.nota_situacao === "falta";
-  return true;
+  if (ficha.filtro === "aguardando" && a.situacao !== "aguardando") return false;
+  if (ficha.filtro === "nao_pago" && a.situacao !== "nao_pago") return false;
+  if (ficha.filtro === "sem_nota" && a.nota_situacao !== "falta") return false;
+  return ficha.pesquisa.passa(a);
 }
 
 function desenharFicha() {
@@ -133,7 +143,7 @@ function desenharFicha() {
   $("#pg-nao-pago").replaceChildren(dinheiro(t.nao_pago_centavos));
   $("#pg-sem-nota").textContent = String(t.sem_nota);
   $("#pg-resumo").hidden = vazio;
-  $("#pg-filtros").hidden = vazio;
+  $("#pg-filtros-linha").hidden = vazio;
   $("#pg-caixa").hidden = vazio;
   $("#pg-vazio").hidden = !vazio;
   if (ficha.listas.length > 1) $("#pg-vazio-titulo").textContent = `Nenhum atendimento de ${nomeDaLista(ficha.lista)} neste mês`;
@@ -147,8 +157,9 @@ function desenharFicha() {
   const visiveis = ficha.atendimentos.filter(passaNoFiltro);
   if (visiveis.length === 0) {
     const tr = document.createElement("tr");
-    const td = celula("Nenhum atendimento neste filtro.", "ag-nada");
+    const td = celula(ficha.pesquisa.ativa() ? `Nenhum atendimento com “${ficha.pesquisa.texto.trim()}”` : "Nenhum atendimento neste filtro.", "ag-nada");
     td.colSpan = 8;
+    if (ficha.pesquisa.ativa()) td.append(" ", botaoLimparPesquisa("pg-limpar-pesquisa"));
     tr.append(td);
     $("#pg-corpo").replaceChildren(tr);
     return;

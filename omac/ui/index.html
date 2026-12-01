@@ -54,7 +54,7 @@
     /* Os scripts da tela, na ordem. Carregam um por vez e, se o servidor falhar, tentam de novo:
      * no .exe de 32 bits o servidor interno às vezes recusa os primeiros pedidos quando chegam
      * muitos juntos. Quem precisa de todos carregados usa omacQuandoPronto(fn). */
-    const OMAC_SCRIPTS = ["nucleo.js", "relatorio.js", "notas.js", "extrato.js", "lembretes.js", "modelos.js",
+    const OMAC_SCRIPTS = ["nucleo.js", "pesquisa.js", "relatorio.js", "notas.js", "extrato.js", "lembretes.js", "modelos.js",
       "contatos.js", "tratamentos.js", "atendimentos.js", "backup.js", "resumo.js", "inicio.js", "atualizacao.js",
       "configuracoes.js", "cfg-menu.js", "emitir.js", "menu.js", "mensagem.js", "textos.js", "ficha.js"];
     const OMAC_TENTATIVAS = 4;
@@ -766,11 +766,17 @@
           </div>
         </header>
 
-        <div class="escolhas abas" id="ag-abas">
-          <button class="escolha" data-acao="ag-aba" data-aba="ativos" aria-pressed="true">Em tratamento <span class="ag-qtd" id="ag-qtd-ativos"></span></button>
-          <button class="escolha" data-acao="ag-aba" data-aba="altas" aria-pressed="false">Alta temporária <span class="ag-qtd" id="ag-qtd-altas"></span></button>
-          <button class="escolha" data-acao="ag-aba" data-aba="finalizados" aria-pressed="false">Finalizados <span class="ag-qtd" id="ag-qtd-finalizados"></span></button>
-          <button class="escolha" data-acao="ag-aba" data-aba="historico" aria-pressed="false">Histórico</button>
+        <div class="linha-pesquisa ag-abas-linha">
+          <div class="escolhas abas" id="ag-abas">
+            <button class="escolha" data-acao="ag-aba" data-aba="ativos" aria-pressed="true">Em tratamento <span class="ag-qtd" id="ag-qtd-ativos"></span></button>
+            <button class="escolha" data-acao="ag-aba" data-aba="altas" aria-pressed="false">Alta temporária <span class="ag-qtd" id="ag-qtd-altas"></span></button>
+            <button class="escolha" data-acao="ag-aba" data-aba="finalizados" aria-pressed="false">Finalizados <span class="ag-qtd" id="ag-qtd-finalizados"></span></button>
+            <button class="escolha" data-acao="ag-aba" data-aba="historico" aria-pressed="false">Histórico</button>
+          </div>
+          <label class="caixa-pesquisa">
+            <svg class="ic"><use href="#i-busca"/></svg>
+            <input id="ag-busca" type="search" autocomplete="off" spellcheck="false" aria-label="Pesquisar pacientes nesta aba">
+          </label>
         </div>
 
         <!-- Em tratamento -->
@@ -989,11 +995,17 @@
           </div>
         </div>
 
-        <div class="escolhas ag-filtros" id="pg-filtros">
-          <button class="escolha" data-acao="pg-filtro" data-filtro="todos">Todos</button>
-          <button class="escolha" data-acao="pg-filtro" data-filtro="aguardando">Aguardando</button>
-          <button class="escolha" data-acao="pg-filtro" data-filtro="nao_pago">Não pagos</button>
-          <button class="escolha" data-acao="pg-filtro" data-filtro="sem_nota">Sem nota</button>
+        <div class="linha-pesquisa" id="pg-filtros-linha">
+          <label class="caixa-pesquisa">
+            <svg class="ic"><use href="#i-busca"/></svg>
+            <input id="pg-busca" type="search" autocomplete="off" spellcheck="false" aria-label="Pesquisar atendimentos do mês">
+          </label>
+          <div class="escolhas ag-filtros" id="pg-filtros">
+            <button class="escolha" data-acao="pg-filtro" data-filtro="todos">Todos</button>
+            <button class="escolha" data-acao="pg-filtro" data-filtro="aguardando">Aguardando</button>
+            <button class="escolha" data-acao="pg-filtro" data-filtro="nao_pago">Não pagos</button>
+            <button class="escolha" data-acao="pg-filtro" data-filtro="sem_nota">Sem nota</button>
+          </div>
         </div>
 
         <div class="tabela-caixa vidro" id="pg-caixa">

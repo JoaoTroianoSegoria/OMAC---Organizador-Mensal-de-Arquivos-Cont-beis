@@ -29,6 +29,14 @@ modulos.tratamentos = {
   carregar: carregarAgenda,
   antesDeMostrar(aba) { agenda.aba = aba; }, // a aba vale já no carregamento, que vem ao mostrar a tela
   ligar() {
+    // Uma barra para todas as abas; cada aba procura só nos pacientes dela.
+    agenda.pesquisa = criarPesquisa("#ag-busca", {
+      campos: [
+        { rotulo: "paciente", valor: (p) => p.nome },
+        { rotulo: "responsável", valor: (p) => responsaveisDoPaciente(p).map((r) => r.nome) },
+      ],
+      aoMudar: desenharAgenda,
+    });
     $("#form-ag-agendar").addEventListener("submit", (e) => { e.preventDefault(); salvarAgendar(true); });
   },
 };
@@ -45,6 +53,7 @@ Object.assign(acoes, {
   "ag-ver-historico": () => { $("#ct-contato").close(); abrirHistoricoDoPaciente(contatos.editando.tratamento.id); },
   "ag-fechar-hist": () => $("#ag-hist-paciente").close(),
   "ag-filtro": (alvo) => { agenda.filtro = alvo.dataset.filtro; desenharAgenda(); },
+  "ag-limpar-pesquisa": () => { agenda.pesquisa.limpar(); $("#ag-busca").focus(); },
   "ag-novo": () => abrirContato(null, { orto: true }),
   "ag-editar": (alvo) => abrirContatoPorId(pacienteAgenda(alvo).contato_id),
   "ag-voltar": voltarAoTratamento,
@@ -56,6 +65,19 @@ Object.assign(acoes, {
 });
 
 /* ---------- Lista ---------- */
+
+/* As linhas do Histórico não trazem os responsáveis: vêm do mesmo paciente nas outras abas. */
+const responsaveisDoPaciente = (p) => p.responsaveis || pacienteAgenda({ dataset: { id: p.id } })?.responsaveis || [];
+
+/* A linha de "nenhum resultado" de uma aba com a pesquisa ligada. */
+function linhaSemResultado(colunas) {
+  const tr = document.createElement("tr");
+  const td = celula(`Nenhum paciente com “${agenda.pesquisa.texto.trim()}” nesta aba.`, "ag-nada");
+  td.colSpan = colunas;
+  td.append(" ", botaoLimparPesquisa("ag-limpar-pesquisa"));
+  tr.append(td);
+  return tr;
+}
 
 async function carregarAgenda() {
   aplicarAgenda(await api().tratamentos_listar());
@@ -202,8 +224,10 @@ function desenharAtivos() {
     nao_atendidos: (p) => !p.atendido,
   };
   const pendentes = agenda.ativos.filter((p) => !feitoNoMes(p));
-  const visiveis = pendentes.filter(filtros[agenda.filtro] || filtros.todos);
-  if (visiveis.length === 0) {
+  const visiveis = pendentes.filter(filtros[agenda.filtro] || filtros.todos).filter(agenda.pesquisa.passa);
+  if (visiveis.length === 0 && agenda.pesquisa.ativa()) {
+    $("#ag-ativos-corpo").replaceChildren(linhaSemResultado(6));
+  } else if (visiveis.length === 0) {
     const tr = document.createElement("tr");
     const td = celula(pendentes.length === 0 && agenda.ativos.length
       ? "Todos já foram agendados e atendidos neste mês. Eles estão logo abaixo."
@@ -225,7 +249,7 @@ function desenharAtivos() {
   }
 
   // Feitos no mês: com o botão de já deixar o próximo mês agendado.
-  const feitos = agenda.ativos.filter(feitoNoMes);
+  const feitos = agenda.ativos.filter(feitoNoMes).filter(agenda.pesquisa.passa);
   $("#ag-concluidos").hidden = feitos.length === 0;
   $("#ag-concluidos-titulo").textContent = `Feitos em ${MESES[agenda.mes - 1].toLowerCase()} (${feitos.length})`;
   $("#ag-th-proximo").textContent = `${nomeDoMes(agenda.proximoMes)[0].toUpperCase()}${nomeDoMes(agenda.proximoMes).slice(1)}`;
@@ -242,7 +266,9 @@ function desenharAltas() {
   const vazio = agenda.altas.length === 0;
   $("#ag-altas-caixa").hidden = vazio;
   $("#ag-altas-vazio").hidden = !vazio;
-  $("#ag-altas-corpo").replaceChildren(...agenda.altas.map((p) => {
+  const visiveis = agenda.altas.filter(agenda.pesquisa.passa);
+  if (!visiveis.length && !vazio) return $("#ag-altas-corpo").replaceChildren(linhaSemResultado(5));
+  $("#ag-altas-corpo").replaceChildren(...visiveis.map((p) => {
     const tr = document.createElement("tr");
     const fim = celula(dataBR(p.alta_fim), "c-data");
     if (p.terminou) {
@@ -259,7 +285,9 @@ function desenharFinalizados() {
   const vazio = agenda.finalizados.length === 0;
   $("#ag-finalizados-caixa").hidden = vazio;
   $("#ag-finalizados-vazio").hidden = !vazio;
-  $("#ag-finalizados-corpo").replaceChildren(...agenda.finalizados.map((p) => {
+  const visiveis = agenda.finalizados.filter(agenda.pesquisa.passa);
+  if (!visiveis.length && !vazio) return $("#ag-finalizados-corpo").replaceChildren(linhaSemResultado(5));
+  $("#ag-finalizados-corpo").replaceChildren(...visiveis.map((p) => {
     const tr = document.createElement("tr");
     tr.append(celulaPaciente(p), celulaTelefone(p),
       p.valor_centavos == null ? celula("Sem valor", "c-valor ag-sem-dado") : celula(dinheiro(p.valor_centavos), "c-valor"),
@@ -405,7 +433,9 @@ function desenharHistorico() {
     return th;
   }));
 
-  $("#ag-hist-corpo").replaceChildren(...h.pacientes.map((p) => {
+  const visiveis = h.pacientes.filter(agenda.pesquisa.passa);
+  if (!visiveis.length && !vazio) return $("#ag-hist-corpo").replaceChildren(linhaSemResultado(h.meses.length + 1));
+  $("#ag-hist-corpo").replaceChildren(...visiveis.map((p) => {
     const tr = document.createElement("tr");
     const th = Object.assign(document.createElement("th"), { scope: "row" });
     const nome = Object.assign(document.createElement("button"), { type: "button", className: "ag-hist-nome", textContent: p.nome });

@@ -3,7 +3,7 @@
 
 const modelosEstado = {
   lista: [],
-  busca: "",
+  pesquisa: null, // criarPesquisa (pesquisa.js)
   editando: null,   // modelo aberto na janela (null = novo)
   arquivo: null,    // arquivo escolhido na janela: {caminho, nome, titulo}
   sugestao: "",     // título sugerido pelo nome do arquivo (trocar o arquivo troca a sugestão)
@@ -13,8 +13,10 @@ modulos.modelos = {
   aoMostrar: carregarModelos,
   carregar: carregarModelos,
   ligar() {
-    const desenharDepois = depoisDeDigitar(desenharModelos);
-    $("#md-busca").addEventListener("input", (e) => { modelosEstado.busca = e.target.value; desenharDepois(); });
+    modelosEstado.pesquisa = criarPesquisa("#md-busca", {
+      campos: [{ rotulo: "título do modelo", valor: (m) => m.titulo }],
+      aoMudar: desenharModelos,
+    });
     $("#form-md-modelo").addEventListener("submit", salvarModelo);
   },
 };
@@ -43,9 +45,9 @@ function aplicarModelos(r) {
 
 function desenharModelos() {
   const todos = modelosEstado.lista;
-  const busca = normalizarNome(modelosEstado.busca);
-  const lista = busca ? todos.filter((m) => normalizarNome(m.titulo).includes(busca)) : todos;
-  $("#md-barra").hidden = todos.length < 6 && !busca;
+  const pesquisa = modelosEstado.pesquisa;
+  const lista = todos.filter(pesquisa.passa);
+  $("#md-barra").hidden = todos.length < 6 && !pesquisa.ativa();
   $("#md-dica").hidden = todos.length === 0;
   $("#md-lista").replaceChildren(...lista.map(cartaoDeModelo));
   $("#md-vazio").hidden = lista.length > 0;
@@ -56,7 +58,7 @@ function desenharModelos() {
       "termo de consentimento… Depois é só clicar em Imprimir.";
   } else if (!lista.length) {
     $("#md-vazio-titulo").textContent = "Nenhum modelo encontrado";
-    $("#md-vazio-texto").textContent = `Nenhum título tem “${modelosEstado.busca.trim()}”.`;
+    $("#md-vazio-texto").textContent = `Nenhum título tem “${pesquisa.texto.trim()}”.`;
   }
 }
 
