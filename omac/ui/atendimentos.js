@@ -60,7 +60,9 @@ modulos.atendimentos = {
         { rotulo: "data", valor: (a) => dataBR(a.data) },
         { rotulo: "tratamento", valor: (a) => a.tratamento },
         { rotulo: "pagamento", valor: (a) => a.forma_texto },
+        { rotulo: "valor", valor: (a) => a.valor_centavos, tipo: "dinheiro" },
       ],
+      placeholder: "Nome, data, valor, tratamento…", // os cinco não cabem ao lado dos filtros
       aoMudar: desenharFicha,
     });
     $("#pg-nome").addEventListener("change", sugerirDaOrtodontia);
