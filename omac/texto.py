@@ -75,7 +75,11 @@ def mesma_pessoa(nome_a: str, nome_b: str) -> bool:
 
     Com uma palavra só, precisa ser igual: "Pedro" não pode achar qualquer Pedro.
     """
-    a, b = normalizar(nome_a).split(), normalizar(nome_b).split()
+    return mesmas_palavras(normalizar(nome_a).split(), normalizar(nome_b).split())
+
+
+def mesmas_palavras(a: list[str], b: list[str]) -> bool:
+    """O mesmo que `mesma_pessoa`, com os nomes já normalizados e separados (para comparar muitos)."""
     if not a or not b:
         return False
     if a == b:

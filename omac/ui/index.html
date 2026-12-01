@@ -959,7 +959,7 @@
             <label class="rotulo-campo" for="pg-sel-ano">Ano</label>
             <span class="select"><select id="pg-sel-ano"></select></span>
           </div>
-          <p class="dica pg-barra-dica">Sem marcar até o fim do mês, o pagamento aparece como <strong>não pago</strong>.</p>
+          <p class="dica pg-barra-dica">Sem marcar até o fim do mês, o pagamento aparece como <strong>não pago</strong>. Quem não pagou, ou pagou e está sem a nota, passa para a lista do mês seguinte com a <span class="pg-data-outro-mes">data em vermelho</span>.</p>
         </div>
 
         <div class="pg-listas" id="pg-listas">
@@ -992,6 +992,15 @@
           <div class="pg-faixa-corpo">
             <span>Escolha a pasta das notas para o OMAC marcar sozinho as notas já emitidas.</span>
             <button class="btn btn-peq" data-acao="escolher-pasta" data-chave="pasta_notas">Escolher pasta</button>
+          </div>
+        </div>
+
+        <!-- Os deste mês que passaram para a lista de outro mês (pendentes ou pagos depois) -->
+        <div class="faixa faixa-info vidro" id="pg-foram" hidden>
+          <svg class="ic"><use href="#i-relogio"/></svg>
+          <div class="pg-faixa-corpo">
+            <span id="pg-foram-texto"></span>
+            <button class="btn btn-peq" type="button" data-acao="pg-ir-mes" id="pg-foram-ir"></button>
           </div>
         </div>
 

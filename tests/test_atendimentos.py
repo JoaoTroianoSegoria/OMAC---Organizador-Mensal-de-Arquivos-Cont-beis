@@ -6,6 +6,7 @@ import pytest
 
 from omac import config, sistema
 from omac.app import Api
+from omac.nucleo import ApiBase
 from omac.notas.leitor import Nota
 from omac.atendimentos import exportar as exp
 from omac.atendimentos import ficha as fc
@@ -145,6 +146,8 @@ def api(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
     monkeypatch.setenv("APPDATA", str(tmp_path / "cfg"))
     monkeypatch.setattr(sistema, "abrir_link", lambda u: None)
+    # Dia fixo no meio de novembro: os exemplos são de novembro de 2026 (a virada do mês tem testes próprios).
+    monkeypatch.setattr(ApiBase, "_hoje", lambda self: date(2026, 11, 20))
     return Api()
 
 
@@ -152,11 +155,13 @@ def test_api_salva_e_lista_o_mes_do_atendimento(api):
     r = api.atendimentos_salvar({"nome": "Ana Exemplo", "data": "2026-10-20", "valor": "150", "forma": "credito",
                                "parcelas": 3, "tratamento": "Limpeza", "pago": True})
     assert "erro" not in r, r
-    assert (r["ano"], r["mes"]) == (2026, 10)
+    # De outubro, marcado como pago hoje (20/11): pagou em novembro, então fica na lista de novembro.
+    assert (r["ano"], r["mes"]) == (2026, 11)
     [a] = r["atendimentos"]
     assert a["situacao"] == fc.PAGO and a["forma_texto"] == "Crédito 3x" and a["valor_centavos"] == 15000
+    assert a["de_outro_mes"] == fc.PAGO_DEPOIS
     assert r["totais"]["recebido_centavos"] == 15000
-    assert r["meses"] == [(2026, 10, 1)]
+    assert r["meses"] == [(2026, 11, 1)]
     assert "Ana Exemplo" in r["nomes"]
     assert r["notas_lidas"] is False
 
@@ -187,18 +192,19 @@ def test_api_marcar_apagar_e_desfazer(api):
     r = api.atendimentos_salvar({"nome": "Ana", "data": "2026-11-03", "valor": "100"})
     aid = r["atendimentos"][0]["id"]
     r = api.atendimentos_marcar_pago(aid, True, 2026, 11)
-    assert r["atendimentos"][0]["pago_em"] == date.today().isoformat()
+    assert r["atendimentos"][0]["pago_em"] == "2026-11-20"
     r = api.atendimentos_apagar(aid, 2026, 11)
     assert r["atendimentos"] == [] and r["apagado"]["id"] == aid and r["apagado_nome"] == "Ana"
     r = api.atendimentos_restaurar(r["apagado"], 2026, 11)
     assert r["atendimentos"][0]["id"] == aid and r["atendimentos"][0]["pago_em"]
 
 
-def test_api_acha_a_nota_na_pasta(api, tmp_path):
+def test_api_acha_a_nota_na_pasta(api, tmp_path, monkeypatch):
     pasta = criar_pasta_exemplo(tmp_path / "NFS-e 2026")
     api._cfg["pasta_notas"] = str(pasta)
     nota = api.notas_do_mes(2026, 10)["notas"][0]
     ano, mes = int(nota["competencia"][:4]), int(nota["competencia"][5:7])
+    monkeypatch.setattr(ApiBase, "_hoje", lambda self: date(ano, mes, 28))  # vista no mesmo mês
     r = api.atendimentos_salvar({"nome": nota["paciente"].title(), "data": nota["competencia"]})
     assert (r["ano"], r["mes"]) == (ano, mes) and r["notas_lidas"]
     a = next(x for x in r["atendimentos"] if x["nome"] == nota["paciente"].title())

@@ -128,35 +128,45 @@ def ligar_notas(atendimentos: list[dict], nomes: dict[str, str], notas: list) ->
     """
     from itertools import combinations
 
-    def candidatos(nota, livres):
-        mes = nota.competencia.isoformat()[:7]
-        lista = [a for a in livres if a["data"][:7] == mes and a["nota"] not in (NOTA_NAO_PRECISA, NOTA_FALTA)
-                 and mesmo_paciente(nomes.get(a["id"], ""), nota.paciente)]
-        return sorted(lista, key=lambda a: (not a["pago_em"], a["data"], a["id"]))
+    # Os nomes são normalizados uma vez só, e os atendimentos de cada nota achados uma vez só
+    # (as três etapas só tiram os já ligados): a ficha olha todos os meses (1.16.0).
+    # Mesma pessoa sempre começa com o mesmo primeiro nome: cada nota só olha esses.
+    palavras = {a["id"]: tx.normalizar(nomes.get(a["id"], "")).split() for a in atendimentos}
+    por_primeiro: dict[str, list[dict]] = {}
+    for a in atendimentos:
+        if palavras[a["id"]] and a["nota"] not in (NOTA_NAO_PRECISA, NOTA_FALTA):
+            por_primeiro.setdefault(palavras[a["id"]][0], []).append(a)
+    da_nota: dict[int, list[dict]] = {}
+
+    def candidatos(nota):
+        if nota.numero not in da_nota:
+            mes, dela = nota.competencia.isoformat()[:7], tx.normalizar(nota.paciente).split()
+            mesmo_nome = por_primeiro.get(dela[0], []) if dela else []
+            lista = [a for a in mesmo_nome if a["data"][:7] == mes and tx.mesmas_palavras(palavras[a["id"]], dela)]
+            da_nota[nota.numero] = sorted(lista, key=lambda a: (not a["pago_em"], a["data"], a["id"]))
+        return [a for a in da_nota[nota.numero] if a["id"] not in ligados]
 
     ligados: dict[str, int] = {}
-    livres = list(atendimentos)
     sobra = sorted(notas, key=lambda n: n.numero)
 
     def ligar(nota, escolhidos):
         for a in escolhidos:
             ligados[a["id"]] = nota.numero
-            livres.remove(a)
         sobra.remove(nota)
 
     centavos = lambda n: int(round(n.valor * 100))
     for nota in list(sobra):
-        iguais = [a for a in candidatos(nota, livres) if a["valor_centavos"] == centavos(nota)]
+        iguais = [a for a in candidatos(nota) if a["valor_centavos"] == centavos(nota)]
         if iguais:
             ligar(nota, iguais[:1])
     for nota in list(sobra):
-        com_valor = [a for a in candidatos(nota, livres) if a["valor_centavos"]][:8]
+        com_valor = [a for a in candidatos(nota) if a["valor_centavos"]][:8]
         achou = next((grupo for k in range(2, min(4, len(com_valor)) + 1) for grupo in combinations(com_valor, k)
                       if sum(a["valor_centavos"] for a in grupo) == centavos(nota)), None)
         if achou:
             ligar(nota, list(achou))
     for nota in list(sobra):
-        resto = candidatos(nota, livres)
+        resto = candidatos(nota)
         if resto:
             ligar(nota, resto[:1])
     return ligados
@@ -175,6 +185,48 @@ def situacao_da_nota(atendimento: dict, numero_achado: int | None) -> str:
     if marcada == NOTA_FALTA:
         return FALTA
     return NOTA_OK if numero_achado else FALTA
+
+
+# --- Mês em que aparece (1.16.0) -----------------------------------------------------
+#
+# Pendente = não pago, ou pago sem a nota (quando a nota é necessária). Na virada do mês o
+# pendente passa para a lista do mês atual, e vai passando até resolver. Resolvido, ele fica no
+# mês de referência: o do pagamento, se pagou depois; senão, o do atendimento. Nada é gravado:
+# sai das datas, como a situação "não pago".
+
+PENDENTE_NAO_PAGO = "nao_pago"
+PENDENTE_SEM_NOTA = "sem_nota"
+PAGO_DEPOIS = "pago_depois"
+
+
+def mes_de_referencia(atendimento: dict) -> str:
+    """"AAAA-MM" do atendimento, ou do pagamento quando ele foi pago num mês depois."""
+    mes, pago = atendimento["data"][:7], atendimento["pago_em"][:7]
+    return max(mes, pago) if pago else mes
+
+
+def pendencia(atendimento: dict, nota_situacao: str, sabe_da_nota: bool = True) -> str:
+    """"nao_pago", "sem_nota" ou "" (resolvido). `sabe_da_nota` False (pasta das notas sem esse
+    ano, ou sem pasta): a nota achada sozinha não dá para saber, e só a marcada à mão como
+    "falta" conta, para a virada do ano não puxar o ano todo para a lista."""
+    if not atendimento["pago_em"]:
+        return PENDENTE_NAO_PAGO
+    if nota_situacao == FALTA and (sabe_da_nota or atendimento["nota"] == NOTA_FALTA):
+        return PENDENTE_SEM_NOTA
+    return ""
+
+
+def mes_na_ficha(atendimento: dict, pendente: str, hoje: date) -> str:
+    """"AAAA-MM" da lista em que o atendimento aparece."""
+    referencia, atual = mes_de_referencia(atendimento), hoje.isoformat()[:7]
+    return atual if pendente and referencia < atual else referencia
+
+
+def de_outro_mes(atendimento: dict, pendente: str, mes: str) -> str:
+    """Por que ele está na lista de `mes`, se é de um mês antes: "nao_pago", "sem_nota" ou "pago_depois"."""
+    if atendimento["data"][:7] >= mes:
+        return ""
+    return pendente or PAGO_DEPOIS
 
 
 # --- Lista ---------------------------------------------------------------------------

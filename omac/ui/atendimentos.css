@@ -12,6 +12,10 @@
 .pg-c-nota { width: 5rem; white-space: nowrap; }
 .pg-ok { width: 1rem; height: 1rem; color: var(--acento); vertical-align: -.15rem; }
 .pg-nao { margin-left: .35rem; }
+/* Atendimento de um mês antes (pendente ou pago depois): a data em vermelho, com o ano. */
+.pg-data-outro-mes { color: var(--erro); font-weight: 600; }
+#pg-caixa .c-data.pg-data-outro-mes { width: 5.5rem; white-space: nowrap; }
+[data-contraste="alto"] .pg-data-outro-mes { color: var(--texto); text-decoration: underline wavy; }
 
 .pg-formas { flex-wrap: wrap; }
 .pg-formas .escolha { flex: 1 1 auto; }
