@@ -12,6 +12,7 @@ const whats = {
   livres: { em_aberto: [], programados: [], feitos: [], padrao: "", nomes: [] },
   livreEditando: null,
   repetir: "nao", // repetição escolhida no formulário de lembrete
+  termina: false, // 1.18.0: "Ao marcar Feito: Termina" (só nos que repetem todo dia/semana/mês)
   diaVisto: new Date().toDateString(), // para mostrar os lembretes de novo quando o dia vira com o app aberto
   contaEditando: null,
   mesContas: "", // "AAAA-MM" da coluna "este mês" das contas
@@ -65,12 +66,13 @@ Object.assign(acoes, {
   "whats-ver-lembretes": () => verLembretesDoDia(true),
   "lb-lembrar": (alvo) => abrirEnvioDeContas(whats.contas[Number(alvo.dataset.indice)].nome),
   "lb-lembrar-todas": () => abrirEnvioDeContas(null),
-  "lb-livre-feito": (alvo) => marcarLivre(alvo.dataset.id, true),
+  "lb-livre-feito": (alvo) => marcarLivre(alvo.dataset.id, true, alvo),
   "lb-livre-desfazer": (alvo) => marcarLivre(alvo.dataset.id, false),
   "lb-livre-editar": (alvo) => editarLivre(alvo.dataset.id),
   "lb-livre-apagar": (alvo) => apagarLivre(alvo.dataset.id),
   "lb-livre-cancelar": limparFormularioLivre,
   "lb-repetir": (alvo) => escolherRepeticao(alvo.dataset.repetir),
+  "lb-termina": (alvo) => escolherTermina(alvo.dataset.termina === "sim"),
   "lb-livre-enviar": (alvo) => abrirEnvioDeLivre(alvo.dataset.id),
   "lb-pop-feito": marcarLivreNoLembrete,
   "whats-fechar-lembretes": () => $("#lembretes").close(),
@@ -86,6 +88,8 @@ function mostrarAbaWhats(aba) {
   $("#whats-enviar").hidden = aba !== "enviar";
   $("#whats-contas").hidden = aba !== "contas";
   $("#whats-livres").hidden = aba !== "livres";
+  $("#whats-mensagens").hidden = aba !== "mensagens";
+  if (aba === "mensagens") carregarMensagens();
 }
 
 async function carregarWhats() {
@@ -373,7 +377,7 @@ function itemDoLembreteAoAbrir(l) {
   if (l.observacao) corpo.append(texto("p", l.observacao, "lb-livre-obs"));
   if (l.quando) corpo.append(texto("small", l.quando, "dica"));
   const botoes = Object.assign(document.createElement("div"), { className: "lb-livre-botoes" });
-  const feito = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-peq" });
+  const feito = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-peq btn-feito" });
   feito.dataset.acao = "lb-pop-feito";
   feito.dataset.id = l.id;
   feito.setAttribute("aria-pressed", "false");
@@ -382,6 +386,14 @@ function itemDoLembreteAoAbrir(l) {
   botoes.append(feito, botaoEnviarLivre(l));
   li.append(corpo, botoes);
   return li;
+}
+
+/* O Feito verde (1.18.0): o botão cheio e o bloco com fundo e borda verdes. Com animação, espera
+ * um instante antes de a lista mudar; sem animação (otimizado ou reduzir), muda logo. */
+function mostrarFeito(botao) {
+  botao.setAttribute("aria-pressed", "true");
+  botao.closest("li")?.classList.add("lb-feito");
+  return new Promise((pronto) => setTimeout(pronto, semAnimacao() ? 0 : 900));
 }
 
 /* Feito na janela: some até a próxima vez. Clicar de novo desfaz. */
@@ -448,6 +460,7 @@ acoes["ini-conta-paga"] = marcarContaPagaNoInicio;
 acoes["ini-livre-feito"] = async (botao) => {
   const r = await api().lembretes_marcar_feito(botao.dataset.id, true);
   if (r.erro) return mostrarToast(r.erro, { erro: true });
+  await mostrarFeito(botao);
   mostrarToast("Lembrete marcado como feito.", {
     acoes: [["Desfazer", async () => { await api().lembretes_marcar_feito(botao.dataset.id, false); carregarInicio(); }]],
   });
@@ -498,7 +511,7 @@ registrarWidget("lembretes", {
         const li = Object.assign(document.createElement("li"), { className: "ini-conta" });
         const t = Object.assign(document.createElement("span"), { textContent: l.titulo, title: l.observacao });
         if (l.quando) t.append(" ", texto("small", `(${l.quando})`, "dica"));
-        const b = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-peq" });
+        const b = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-peq btn-feito" });
         b.dataset.acao = "ini-livre-feito";
         b.dataset.id = l.id;
         b.setAttribute("aria-label", `${l.titulo}: feito`);
@@ -526,7 +539,7 @@ async function abrirEnvioDeContas(nome) {
       const li = document.createElement("li");
       li.append(Object.assign(document.createElement("b"), { textContent: `${c.nome}: ` }), c.situacao);
       return li;
-    }), "");
+    }), "", "lembrete_contas");
 }
 
 /* Um lembrete livre pelo WhatsApp: a mesma janela das contas, com a mensagem do lembrete. */
@@ -534,12 +547,12 @@ async function abrirEnvioDeLivre(id) {
   const r = await api().lembretes_preparar_livre(id);
   if (r.erro) return mostrarToast(r.erro, { erro: true });
   abrirEnvioDeLembrete(r, r.destinatario ? `Lembrete para ${r.destinatario}` : "Enviar lembrete",
-    [texto("li", r.titulo)], r.contato_id);
+    [texto("li", r.titulo)], r.contato_id, "lembrete_livre");
 }
 
 /* Contas e lembretes vão para quem recebe os lembretes (ou quem o lembrete escolheu): o
  * telefone é o do contato, então a janela mostra só a mensagem. `para` "" = quem recebe os lembretes. */
-function abrirEnvioDeLembrete(r, titulo, itens, para) {
+function abrirEnvioDeLembrete(r, titulo, itens, para, tipo) {
   const semContato = !r.destinatario || !r.telefone;
   abrirJanelaMensagem({
     titulo,
@@ -562,6 +575,7 @@ function abrirEnvioDeLembrete(r, titulo, itens, para) {
       const resposta = await api().lembretes_enviar(mensagem, para || "");
       return resposta.sem_contato ? { erro: "Falta o telefone de quem recebe os lembretes." } : resposta;
     },
+    registro: () => ({ tipo, paciente_id: "", contato_id: r.contato_id, papel: "" }),
   });
 }
 
@@ -607,7 +621,7 @@ function itemDeLivre(l, feito, programado = false) {
     botoes.append(volta);
   } else {
     if (!programado) {
-      const ok = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-peq" });
+      const ok = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-peq btn-feito" });
       ok.dataset.acao = "lb-livre-feito";
       ok.dataset.id = l.id;
       ok.innerHTML = '<svg class="ic"><use href="#i-ok"/></svg><span>Feito</span>';
@@ -644,8 +658,22 @@ function escolherRepeticao(repetir) {
   $("#livre-dia-semana-campo").hidden = repetir !== "semana";
   $("#livre-dia-mes-campo").hidden = repetir !== "mes";
   $("#livre-data-campo").hidden = repetir !== "data";
-  $("#livre-repetir-dica").hidden = repetir === "nao";
+  $("#livre-termina-campo").hidden = !PODEM_TERMINAR.includes(repetir);
   if (repetir === "data" && !$("#livre-data").value) $("#livre-data").value = hojeISO();
+  escolherTermina(whats.termina);
+}
+
+const PODEM_TERMINAR = ["dia", "semana", "mes"];
+
+function escolherTermina(termina) {
+  whats.termina = !!termina;
+  $$("#lb-termina .escolha").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.termina === "sim") === whats.termina)));
+  const repete = PODEM_TERMINAR.includes(whats.repetir);
+  const dica = whats.repetir === "nao" ? ""
+    : repete && whats.termina ? "Aparece toda vez que o OMAC abre, até você marcar como feito. Aí termina: vai para os feitos e não volta mais."
+      : "Aparece toda vez que o OMAC abre, até você marcar como feito. Depois, só na próxima vez.";
+  $("#livre-repetir-dica").textContent = dica;
+  $("#livre-repetir-dica").hidden = !dica;
 }
 
 function limparFormularioLivre() {
@@ -656,6 +684,7 @@ function limparFormularioLivre() {
   $("#livre-dia-mes").value = String(new Date().getDate());
   $("#livre-data").value = "";
   $("#livre-para").value = "";
+  whats.termina = false;
   escolherRepeticao("nao");
   $("#form-livre-titulo").textContent = "Novo lembrete";
   $("#form-livre-salvar").textContent = "Adicionar lembrete";
@@ -671,6 +700,7 @@ function editarLivre(id) {
   $("#livre-dia-mes").value = String(l.dia_mes ?? 1);
   $("#livre-data").value = l.data || "";
   $("#livre-para").value = l.destinatario_nome || "";
+  whats.termina = !!l.termina_ao_fazer;
   escolherRepeticao(l.repetir || "nao");
   $("#form-livre-titulo").textContent = "Alterar lembrete";
   $("#form-livre-salvar").textContent = "Salvar alteração";
@@ -688,6 +718,7 @@ async function salvarLivre(e) {
     dia_semana: Number($("#livre-dia-semana").value),
     dia_mes: Number($("#livre-dia-mes").value),
     data: $("#livre-data").value,
+    termina_ao_fazer: PODEM_TERMINAR.includes(whats.repetir) && whats.termina,
     destinatario: $("#livre-para").value,
   }, whats.livreEditando ? whats.livreEditando.id : null);
   if (r.erro) return mostrarToast(r.erro, { erro: true });
@@ -696,9 +727,11 @@ async function salvarLivre(e) {
   atualizarInicioSeAberto();
 }
 
-async function marcarLivre(id, feito) {
+async function marcarLivre(id, feito, botao = null) {
   const r = await api().lembretes_marcar_feito(id, feito);
   if (r.erro) return mostrarToast(r.erro, { erro: true });
+  // 1.18.0: o bloco fica verde um instante antes de ir para Feitos/Próximos, para dar para ver o que aconteceu.
+  if (feito && botao) await mostrarFeito(botao);
   aplicarLivres(r);
   if (feito) {
     mostrarToast("Lembrete feito.", {

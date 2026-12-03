@@ -113,6 +113,7 @@ class LembretesApi(ApiBase):
         return {
             "contas": itens,
             "destinatario": destinatario,
+            "contato_id": destino["id"] if destino else "",
             "telefone": destino["telefone"] if destino else "",
             "mensagem": cat.lembrete_contas(self._cfg, destinatario, itens) if itens else "",
         }

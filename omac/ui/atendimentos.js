@@ -51,6 +51,8 @@ modulos.atendimentos = {
     $("#form-pg-lista").addEventListener("submit", salvarLista);
     $("#form-pg-pagar").addEventListener("submit", confirmarPagamento);
     $("#pg-pago").addEventListener("change", mostrarDiaDoPagamento);
+    // 1.18.0: pediu avaliação (ou desfez): o ícone da linha muda para "pedida em".
+    document.addEventListener("omac-historico-mudou", () => { if (estado.view === "atendimentos") carregarFicha(); });
     $("#pg-data").addEventListener("change", () => ficha.diaPagamento?.atualizar($("#pg-data").value));
     // Abas das listas com as setas, como em qualquer lista de abas.
     $("#pg-listas-abas").addEventListener("keydown", (e) => {
@@ -89,6 +91,7 @@ Object.assign(acoes, {
   "pg-editar": (alvo) => abrirAtendimento(atendimentoDa(alvo)),
   "pg-emitir": (alvo) => { const a = atendimentoDa(alvo); if (a) abrirEmissao(a.contato_id, a); },
   "pg-cobrar": (alvo) => abrirCobranca(alvo.dataset.id),
+  "pg-avaliar": (alvo) => abrirAvaliacao(alvo.dataset.id),
   "pg-fechar": () => $("#pg-atendimento").close(),
   "pg-forma": (alvo) => escolherForma(ficha.forma === alvo.dataset.forma ? "" : alvo.dataset.forma, true),
   "pg-nota": (alvo) => { ficha.notaSugerida = false; escolherNota(alvo.dataset.nota); },
@@ -296,9 +299,18 @@ function linhaDoAtendimento(a) {
 
   const tdAcao = document.createElement("td");
   tdAcao.className = "c-acao";
-  // Ainda não pagou: o WhatsApp para cobrar (some quando a caixa Pago é marcada).
-  if (a.situacao !== "pago" && a.contato_id && a.nome !== "(contato apagado)") {
-    tdAcao.append(botaoIcone("pg-cobrar", "i-whats", `Cobrar ${a.nome} pelo WhatsApp`, { id: a.id }));
+  // Ainda não pagou: o WhatsApp para cobrar. Já pagou (1.18.0): o mesmo lugar pede a avaliação no
+  // Google; quem já recebeu o pedido fica com o ícone cinza ("pedida em"), ainda clicável.
+  if (a.contato_id && a.nome !== "(contato apagado)") {
+    if (a.situacao !== "pago") {
+      tdAcao.append(botaoIcone("pg-cobrar", "i-whats", `Cobrar ${a.nome} pelo WhatsApp`, { id: a.id }));
+    } else {
+      const pedida = a.avaliacao_em ? `Avaliação pedida em ${dataBR(a.avaliacao_em)}. Pedir de novo` : "Pedir avaliação no Google";
+      const b = botaoIcone("pg-avaliar", "i-whats", `${pedida} (${a.nome})`, { id: a.id });
+      b.classList.add("pg-avaliar");
+      if (a.avaliacao_em) b.classList.add("pg-avaliacao-pedida");
+      tdAcao.append(b);
+    }
   }
   tdAcao.append(botaoIcone("pg-editar", "i-lapis", `Alterar o atendimento de ${a.nome}`, { id: a.id }));
 
@@ -461,6 +473,24 @@ async function abrirCobranca(id) {
       ? { texto: "A mensagem de cobrança usa a chave Pix: preencha nas Configurações.", botao: "Abrir Configurações", acao: () => irPara("config", "cfg-pix") }
       : null),
     enviar: ({ destino, telefone, texto: mensagem }) => api().atendimentos_cobrar(r.id, destino.contato_id, telefone, mensagem),
+    registro: () => ({ tipo: "cobranca", paciente_id: r.contato_id }),
+  });
+}
+
+/* ---------- Pedir avaliação no Google (1.18.0) ---------- */
+
+async function abrirAvaliacao(id) {
+  const r = await api().atendimentos_preparar_avaliacao(id);
+  if (r.erro) return mostrarToast(r.erro, { erro: true });
+  abrirJanelaMensagem({
+    titulo: (d) => (d && d.papel ? `Pedir avaliação a ${d.nome} (${d.papel} de ${r.nome})` : `Pedir avaliação a ${r.nome}`),
+    itens: r.pedida_em ? [texto("li", `Avaliação já pedida em ${dataBR(r.pedida_em)}.`)] : [],
+    destinos: r.destinos,
+    escolhido: r.escolhido,
+    rotuloDestino: (d) => (d.papel ? `${d.nome} (${d.papel})` : `${d.nome} (paciente)`),
+    texto: (d) => d.mensagem,
+    enviar: ({ destino, telefone, texto: mensagem }) => api().atendimentos_avaliar(r.id, destino.contato_id, telefone, mensagem),
+    registro: () => ({ tipo: "avaliacao", paciente_id: r.contato_id }),
   });
 }
 

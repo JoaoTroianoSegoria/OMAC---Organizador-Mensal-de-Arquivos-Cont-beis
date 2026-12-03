@@ -13,6 +13,7 @@ from ..dados import esquema
 from ..inicio.registro import widget
 from ..nucleo import ApiBase, seguro
 from ..texto import normalizar
+from ..whatsapp import catalogo as cat
 from . import mensagens as msg
 from . import orto
 
@@ -127,7 +128,11 @@ class TratamentosApi(ApiBase):
             responsavel = d["nome"] if d["papel"] else ""
             destinos.append({**d, "mensagens": msg.todas(self._cfg, paciente["nome"], hoje, t["valor_centavos"],
                                                          responsavel, consulta=orto.proxima_consulta(t, hoje))})
-        return {"id": t["id"], "nome": paciente["nome"], "destinos": destinos,
+        # Para o histórico (1.18.0): qual mensagem do catálogo cada botão manda.
+        chaves = {msg.AGENDAR: cat.CONFIRMAR if orto.proxima_consulta(t, hoje) else cat.AGENDAR,
+                  msg.COBRAR: cat.PIX_MANUTENCAO, msg.RETORNO: cat.RETORNO}
+        return {"id": t["id"], "contato_id": paciente["id"], "nome": paciente["nome"], "destinos": destinos,
+                "chaves": chaves,
                 "escolhido": ct.destino_escolhido(list(contatos.values()), paciente)["contato_id"]}
 
     @seguro

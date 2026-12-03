@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="inicio.css">
   <link rel="stylesheet" href="menu.css">
   <link rel="stylesheet" href="ficha.css">
+  <link rel="stylesheet" href="mensagens.css">
   <script>
     /* Antes de tudo: se um script não carregar ou quebrar, a tela diz qual, em vez de ficar muda. */
     window.omacErrosDeTela = [];
@@ -56,7 +57,7 @@
      * muitos juntos. Quem precisa de todos carregados usa omacQuandoPronto(fn). */
     const OMAC_SCRIPTS = ["nucleo.js", "pesquisa.js", "relatorio.js", "notas.js", "extrato.js", "lembretes.js", "modelos.js",
       "contatos.js", "tratamentos.js", "atendimentos.js", "backup.js", "resumo.js", "inicio.js", "atualizacao.js",
-      "configuracoes.js", "cfg-menu.js", "emitir.js", "menu.js", "mensagem.js", "textos.js", "ficha.js"];
+      "configuracoes.js", "cfg-menu.js", "emitir.js", "menu.js", "mensagem.js", "textos.js", "ficha.js", "mensagens.js"];
     const OMAC_TENTATIVAS = 4;
     window.omacScriptsProntos = false;
     function omacQuandoPronto(fn) {
@@ -579,6 +580,7 @@
           <button class="escolha" data-acao="whats-aba" data-aba="enviar" aria-pressed="true">Notas a enviar <span class="ag-qtd" id="whats-qtd"></span></button>
           <button class="escolha" data-acao="whats-aba" data-aba="contas" aria-pressed="false">Contas <span class="ag-qtd" id="lb-qtd-contas"></span></button>
           <button class="escolha" data-acao="whats-aba" data-aba="livres" aria-pressed="false">Lembretes <span class="ag-qtd" id="lb-qtd-livres"></span></button>
+          <button class="escolha" data-acao="whats-aba" data-aba="mensagens" aria-pressed="false">Mensagens</button>
         </div>
 
         <!-- Notas a enviar -->
@@ -673,6 +675,13 @@
                 <button class="escolha" type="button" data-acao="lb-repetir" data-repetir="data" aria-pressed="false">Num dia</button>
               </div>
             </fieldset>
+            <fieldset class="opcao" id="livre-termina-campo" hidden>
+              <legend>Ao marcar Feito</legend>
+              <div class="escolhas lb-repetir" id="lb-termina">
+                <button class="escolha" type="button" data-acao="lb-termina" data-termina="nao" aria-pressed="true">Volta na próxima vez</button>
+                <button class="escolha" type="button" data-acao="lb-termina" data-termina="sim" aria-pressed="false">Termina</button>
+              </div>
+            </fieldset>
             <div class="form-conta-campos">
               <div class="campo" id="livre-dia-semana-campo" hidden>
                 <label class="rotulo-campo" for="livre-dia-semana">Dia da semana</label>
@@ -696,7 +705,7 @@
                 <datalist id="livre-para-nomes"></datalist>
               </div>
             </div>
-            <p class="dica" id="livre-repetir-dica" hidden>Aparece toda vez que o OMAC abre, até você marcar como feito. Depois, só na próxima vez.</p>
+            <p class="dica" id="livre-repetir-dica" hidden></p>
             <div class="form-acoes">
               <button class="btn btn-primario" type="submit"><svg class="ic"><use href="#i-mais"/></svg><span id="form-livre-salvar">Adicionar lembrete</span></button>
               <button class="btn" type="button" id="form-livre-cancelar" data-acao="lb-livre-cancelar" hidden>Cancelar</button>
@@ -716,6 +725,73 @@
             <summary><span id="lb-feitos-titulo">Feitos</span></summary>
             <ul class="lb-livres lb-livres-feitos" id="lb-feitos-lista" aria-label="Lembretes feitos"></ul>
           </details>
+        </div>
+
+        <!-- Mensagens (1.18.0): mandar uma mensagem para uma ou várias pessoas e o histórico -->
+        <div class="painel-coluna" id="whats-mensagens" hidden>
+          <form class="grupo vidro mn-nova" id="form-mn" aria-labelledby="mn-titulo">
+            <h2 id="mn-titulo">Nova mensagem</h2>
+            <fieldset class="opcao">
+              <legend>Mensagem</legend>
+              <div class="escolhas" id="mn-topicos" role="group" aria-label="Qual mensagem"></div>
+            </fieldset>
+            <div class="campo campo-texto">
+              <label class="rotulo-campo" for="mn-pessoa">Para quem</label>
+              <span class="ct-busca-caixa"><svg class="ic"><use href="#i-busca"/></svg><input id="mn-pessoa" type="search" autocomplete="off" list="mn-contatos" placeholder="Digite o nome do contato e escolha"></span>
+              <datalist id="mn-contatos"></datalist>
+              <ul class="mn-pessoas" id="mn-pessoas" aria-label="Quem vai receber"></ul>
+              <p class="dica" id="mn-pessoas-dica">Pode escolher várias pessoas. Para cada uma, o OMAC abre uma conversa por vez, e lá você escolhe se vai para o paciente ou para o responsável.</p>
+            </div>
+            <div class="cfg-abas" id="mn-versoes" role="tablist" aria-label="Para quem vai o texto">
+              <button class="cfg-aba" type="button" role="tab" data-acao="mn-versao" data-versao="paciente" id="mn-aba-paciente"><span>Para o paciente</span><small class="cfg-aba-marca"></small></button>
+              <button class="cfg-aba" type="button" role="tab" data-acao="mn-versao" data-versao="responsavel" id="mn-aba-responsavel"><span>Para o responsável</span><small class="cfg-aba-marca"></small></button>
+            </div>
+            <div class="campo campo-texto">
+              <div class="cfg-variaveis" id="mn-variaveis" data-alvo="mn-texto"></div>
+              <textarea id="mn-texto" rows="7" spellcheck="true" aria-label="Texto da mensagem"></textarea>
+              <p class="dica">O que você mudar aqui vale só para este envio. Para mudar de vez, use Configurações → Mensagens.</p>
+            </div>
+            <div class="cfg-previa">
+              <span class="cfg-previa-rotulo" id="mn-previa-rotulo">Como fica</span>
+              <span class="select mn-previa-quem" id="mn-previa-quem-campo" hidden><select id="mn-previa-quem" aria-label="Ver como fica para"></select></span>
+              <p class="cfg-previa-texto" id="mn-previa"></p>
+            </div>
+            <div class="faixa faixa-aviso" id="mn-aviso" hidden>
+              <svg class="ic"><use href="#i-alerta"/></svg>
+              <div id="mn-aviso-texto"></div>
+            </div>
+            <p class="modal-erro" id="mn-erro" role="alert" hidden></p>
+            <div class="form-acoes">
+              <button class="btn btn-primario" type="submit" id="mn-enviar" disabled><svg class="ic"><use href="#i-whats"/></svg><span id="mn-enviar-texto">Enviar</span></button>
+              <button class="btn" type="button" data-acao="mn-restaurar" id="mn-restaurar" hidden>Voltar ao texto das Configurações</button>
+            </div>
+          </form>
+
+          <section class="grupo vidro mn-historico" aria-labelledby="mn-hist-titulo">
+            <h2 id="mn-hist-titulo">Histórico</h2>
+            <p class="dica">Toda mensagem que você confirmou que enviou, em qualquer tela do OMAC.</p>
+            <div class="mn-filtros">
+              <div class="campo campo-texto">
+                <label class="rotulo-campo" for="mn-f-de">De</label>
+                <input id="mn-f-de" type="date">
+              </div>
+              <div class="campo campo-texto">
+                <label class="rotulo-campo" for="mn-f-ate">Até</label>
+                <input id="mn-f-ate" type="date">
+              </div>
+              <div class="campo">
+                <label class="rotulo-campo" for="mn-f-pessoa">Pessoa</label>
+                <span class="select"><select id="mn-f-pessoa"><option value="">Todas</option></select></span>
+              </div>
+              <div class="campo">
+                <label class="rotulo-campo" for="mn-f-tipo">Mensagem</label>
+                <span class="select"><select id="mn-f-tipo"><option value="">Todas</option></select></span>
+              </div>
+              <button class="btn btn-peq mn-limpar" type="button" data-acao="mn-limpar-filtros" id="mn-limpar" hidden>Limpar filtros</button>
+            </div>
+            <p class="dica" id="mn-hist-resumo"></p>
+            <ul class="mn-lista" id="mn-hist" aria-label="Mensagens enviadas"></ul>
+          </section>
         </div>
 
       </section>
@@ -2089,6 +2165,12 @@
         <h3>Notas fiscais</h3>
         <p class="ficha-linha ficha-suave" id="ficha-notas-resumo"></p>
         <ul class="ficha-lista" id="ficha-notas"></ul>
+      </section>
+      <section class="ficha-bloco">
+        <h3>Mensagens</h3>
+        <p class="ficha-linha ficha-suave" id="ficha-mensagens-resumo"></p>
+        <ul class="ficha-lista" id="ficha-mensagens"></ul>
+        <button class="btn btn-peq" type="button" data-acao="ficha-mensagens-todas" id="ficha-mensagens-todas" hidden>Ver todas no histórico</button>
       </section>
       <div class="modal-acoes">
         <button class="btn" type="button" data-acao="ficha-fechar">Fechar</button>

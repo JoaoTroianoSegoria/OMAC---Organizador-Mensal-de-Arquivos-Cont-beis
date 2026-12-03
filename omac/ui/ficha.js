@@ -55,6 +55,16 @@ function desenharFichaDoPaciente(f) {
   desenharTratamentoDaFicha(f.tratamento);
   desenharAtendimentosDaFicha(f.atendimentos);
   desenharNotasDaFicha(f.notas);
+  desenharMensagensDaFicha(f.mensagens || []);
+}
+
+/* 1.18.0: as últimas mensagens do histórico (que a pessoa recebeu ou que eram sobre ela). */
+function desenharMensagensDaFicha(lista) {
+  $("#ficha-mensagens-resumo").textContent = lista.length ? "" : "Nenhuma mensagem guardada no histórico.";
+  $("#ficha-mensagens-resumo").hidden = lista.length > 0;
+  $("#ficha-mensagens").replaceChildren(...linhasDoHistorico(lista, { comData: false, daFicha: fichaPaciente.atual?.id || "" }));
+  $("#ficha-mensagens").classList.add("mn-lista");
+  $("#ficha-mensagens-todas").hidden = lista.length === 0;
 }
 
 function dadosDaPessoa(p) {

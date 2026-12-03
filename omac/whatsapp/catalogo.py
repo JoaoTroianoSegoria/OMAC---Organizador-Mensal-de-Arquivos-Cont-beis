@@ -22,7 +22,7 @@ ROTULOS_NOTA = {PACIENTE: "Para quem está na nota", RESPONSAVEL: "Para um respo
 
 # Tipos
 AGENDAR, CONFIRMAR, PIX_MANUTENCAO, RETORNO = "agendar", "confirmar", "pix_manutencao", "retorno"
-COBRANCA, NOTA, NOTAS = "cobranca", "nota", "notas"
+COBRANCA, AVALIACAO, NOTA, NOTAS = "cobranca", "avaliacao", "nota", "notas"
 LEMBRETE_CONTAS, LEMBRETE_LIVRE = "lembrete_contas", "lembrete_livre"
 
 
@@ -43,6 +43,10 @@ def _ola(quem: str) -> str:
 
 _FIM_AGENDAR = " Me diga qual dia e horário ficam melhores para você."
 _FIM_PIX = ":\n\n[chave-pix]\n\nDepois me envie o comprovante, por favor."
+_AVALIACAO = (" Tudo bem?\n\nQueria te pedir um favor que vai nos ajudar bastante! Você poderia deixar uma avaliação "
+              "para a gente no Google? É rapidinho e faz toda a diferença para atrairmos mais clientes.\n\n"
+              "Vou te enviar o link direto, e, se puder fazer isso por nós, ficaremos muito gratos!\n\n"
+              "https://g.page/r/CTC286ACHeexEAI/review")
 
 TIPOS = [
     Tipo(AGENDAR, "Tratamentos", "Agendar manutenção",
@@ -82,6 +86,11 @@ TIPOS = [
                                              "no valor de [valor].\nSegue a chave Pix: [chave-pix]\n"
                                              "Depois me envie o comprovante, por favor."},
          vr.VARIAVEIS_DA_COBRANCA, ROTULOS_PACIENTE),
+    Tipo(AVALIACAO, "Atendimentos", "Pedir avaliação no Google",
+         "Vai pelo botão do WhatsApp em Atendimentos, nas linhas já pagas, e por Lembretes → Mensagens.",
+         {PACIENTE: "[assinatura]Olá, [primeiro-nome-do-paciente]." + _AVALIACAO,
+          RESPONSAVEL: "[assinatura]Olá, [primeiro-nome-do-responsavel]." + _AVALIACAO},
+         vr.VARIAVEIS_DA_PESSOA, ROTULOS_PACIENTE),
     Tipo(NOTA, "Notas fiscais", "Enviar uma nota", "Ao enviar uma nota pelo WhatsApp.",
          {v: _ola("responsavel") + "Segue a nota fiscal referente ao tratamento odontológico realizado dia "
                                    "[data-competencia]." for v in (PACIENTE, RESPONSAVEL)},
@@ -189,6 +198,8 @@ def _exemplo(chave: str, versao: str, assistente: str) -> dict[str, str]:
     quem = EXEMPLO_PACIENTE if versao == PACIENTE else EXEMPLO_RESPONSAVEL
     if chave in EXEMPLO_NOTAS:
         return vr.valores(assistente, EXEMPLO_RESPONSAVEL, EXEMPLO_NOTAS[chave])
+    if chave == AVALIACAO:
+        return vr.valores_tratamento(assistente, quem, EXEMPLO_PACIENTE, EXEMPLO_HOJE)
     if chave == COBRANCA:
         return vr.valores_cobranca(assistente, quem, EXEMPLO_PACIENTE, EXEMPLO_HOJE, "Manutenção", 18000,
                                    "chave@exemplo.com")
@@ -234,3 +245,8 @@ def lembrete_contas(cfg: dict, destinatario: str, contas: list[dict]) -> str:
 def lembrete_livre(cfg: dict, destinatario: str, titulo: str, observacao: str = "") -> str:
     return montar(cfg, LEMBRETE_LIVRE, UNICO, vr.valores_lembrete(cfg.get("assistente_nome", ""), destinatario,
                                                                    titulo=titulo, observacao=observacao))
+
+
+def avaliacao(cfg: dict, destinatario: str, papel: str, paciente: str) -> str:
+    v = vr.valores_tratamento(cfg.get("assistente_nome", ""), destinatario, paciente, date.today())
+    return montar(cfg, AVALIACAO, versao_para(papel), v)

@@ -50,6 +50,9 @@
 
 /* Cobrar (WhatsApp) e Alterar lado a lado nas linhas que ainda não foram pagas (1.12.0). */
 #pg-caixa .c-acao { width: 6.25rem; white-space: nowrap; text-align: right !important; }
+/* 1.18.0: o pedido de avaliação já foi feito (o botão continua, mais apagado). */
+.pg-avaliacao-pedida { opacity: .45; filter: grayscale(1); }
+.pg-avaliacao-pedida:hover, .pg-avaliacao-pedida:focus-visible { opacity: 1; filter: none; }
 
 /* Listas (abas) entre o mês e os totais (1.14.0) */
 .pg-listas { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }

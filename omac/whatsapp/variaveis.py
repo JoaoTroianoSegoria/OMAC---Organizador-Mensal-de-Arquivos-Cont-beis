@@ -49,6 +49,14 @@ VARIAVEIS_DO_TRATAMENTO = {
     "mes-atual": "O mês de hoje (novembro)",
     "assinatura": "*Assistente Fulano:* (o nome das Configurações)",
 }
+# Pedir avaliação e as mensagens soltas (Lembretes → Mensagens): só quem recebe e de quem é.
+VARIAVEIS_DA_PESSOA = {
+    "nome-do-responsavel": "Nome de quem recebe a mensagem",
+    "primeiro-nome-do-responsavel": "Só o primeiro nome de quem recebe",
+    "nome-do-paciente": "Nome do paciente",
+    "primeiro-nome-do-paciente": "Só o primeiro nome do paciente",
+    "assinatura": "*Assistente Fulano:* (o nome das Configurações)",
+}
 VARIAVEIS_DA_CONSULTA = {"dia-da-consulta": "O dia marcado (sexta-feira, 04/12)"}
 VARIAVEIS_DO_PIX = {
     "valor": "Valor da manutenção (R$ 180,00)",

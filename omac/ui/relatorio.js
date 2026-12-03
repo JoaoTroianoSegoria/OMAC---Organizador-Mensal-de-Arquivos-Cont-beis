@@ -139,6 +139,8 @@ async function abrirEnvioDeNotas(numeros, { daEscolha = false, umaPorVez = false
       return x;
     },
     depois: (x) => ({ passo: passoDoEnvio(x), acoes: acoesDepoisDoEnvio(numeros, { daEscolha, umaPorVez }) }),
+    // O "Já enviei" das notas também guarda no histórico (1.18.0).
+    registro: (d, tipo, x) => ({ tipo: numeros.length === 1 ? "nota" : "notas", paciente_id: x.contato_id, contato_id: x.destino_id }),
   });
 }
 
@@ -170,6 +172,8 @@ function acoesDepoisDoEnvio(numeros, { daEscolha, umaPorVez }) {
 async function marcarNotasEnviadas(numeros, { daEscolha = false, proxima = false } = {}) {
   const r = await api().notas_marcar_enviadas(numeros, true);
   if (r.erro) return erroNaJanelaMensagem(r.erro);
+  const registro = await registrarEnvioDaJanela();
+  if (registro) document.dispatchEvent(new CustomEvent("omac-historico-mudou"));
   numeros.forEach((n) => notasEstado.enviadas.add(n));
   if (daEscolha) limparSelecao();
   if (notasEstado.dados) desenharNotas();
@@ -179,6 +183,7 @@ async function marcarNotasEnviadas(numeros, { daEscolha = false, proxima = false
   mostrarToast(numeros.length === 1 ? "Nota marcada como enviada." : `${numeros.length} notas marcadas como enviadas.`, {
     acoes: [["Desfazer", async () => {
       await api().notas_marcar_enviadas(numeros, false);
+      if (registro) await api().mensagens_desfazer_registro(registro.id);
       numeros.forEach((n) => notasEstado.enviadas.delete(n));
       if (notasEstado.dados) desenharNotas();
       carregarAEnviar();

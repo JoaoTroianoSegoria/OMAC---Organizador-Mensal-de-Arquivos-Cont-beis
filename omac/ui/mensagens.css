@@ -1,0 +1,43 @@
+/* OMAC — Lembretes → Mensagens (1.18.0): nova mensagem e histórico. Também a lista da ficha. */
+
+.mn-nova, .mn-historico { display: flex; flex-direction: column; gap: .85rem; }
+.mn-nova h2, .mn-historico h2 { margin: 0; font-size: 1.15rem; }
+.mn-historico > .dica { margin: -.5rem 0 0; }
+.mn-nova .campo-texto { flex: none; }
+.mn-nova textarea { resize: vertical; min-height: 7rem; }
+
+.mn-pessoas { list-style: none; margin: .45rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+.mn-pessoas:empty { display: none; }
+
+.cfg-previa .mn-previa-quem { align-self: flex-start; }
+.cfg-previa .mn-previa-quem select { min-width: 14rem; }
+.cfg-previa-texto.dica { color: var(--texto-3); }
+
+.mn-filtros { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .75rem; }
+.mn-filtros .campo { flex: 1 1 9rem; min-width: 9rem; }
+.mn-limpar { margin-bottom: .2rem; }
+
+.mn-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .3rem; }
+.mn-dia { margin: .6rem 0 .1rem; font-size: .8rem; font-weight: 700; color: var(--texto-3); }
+.mn-dia:first-child { margin-top: 0; }
+.mn-item details { border-radius: var(--raio-p); background: var(--vidro-forte); border: 1px solid var(--linha); }
+.mn-item summary {
+  display: grid; grid-template-columns: 5.5rem minmax(10rem, 16rem) 1fr; align-items: center; gap: .75rem;
+  padding: .5rem .8rem; cursor: pointer; list-style: none;
+}
+.mn-item summary::-webkit-details-marker { display: none; }
+.mn-item summary:hover { color: var(--acento-forte); }
+.mn-hora { font-variant-numeric: tabular-nums; color: var(--texto-3); font-size: .85rem; }
+.mn-titulo { font-weight: 600; }
+.mn-para { color: var(--texto-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-texto { margin: 0; padding: .1rem .8rem .75rem; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--texto-2); }
+[data-visual="otimizado"] .mn-item details { background: var(--solido); border-color: var(--solido-borda); }
+
+@media (max-width: 900px) {
+  .mn-item summary { grid-template-columns: 4.5rem 1fr; }
+  .mn-para { grid-column: 2; white-space: normal; }
+}
+
+/* Na ficha do paciente: a data vai no lugar da hora. */
+#ficha-mensagens .mn-item summary { grid-template-columns: 5.5rem minmax(8rem, 13rem) 1fr; }
+#ficha-mensagens-todas { align-self: flex-start; }

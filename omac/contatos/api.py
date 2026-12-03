@@ -71,8 +71,11 @@ class ContatosApi(ApiBase):
     @seguro
     def contatos_ficha(self, contato_id: str):
         """Ficha do paciente (1.15.0): dados, responsáveis/dependentes e o resumo (contatos/ficha.py)."""
-        return fp.montar(contato_id, self._lista_de_contatos(), self._armazem.ler(esquema.TRATAMENTOS)["tratamentos"],
-                         self._armazem.ler(esquema.ATENDIMENTOS), self._servico_notas.todas(), date.today())
+        contatos = self._lista_de_contatos()
+        ficha = fp.montar(contato_id, contatos, self._armazem.ler(esquema.TRATAMENTOS)["tratamentos"],
+                          self._armazem.ler(esquema.ATENDIMENTOS), self._servico_notas.todas(), date.today())
+        # 1.18.0: as últimas mensagens que a pessoa recebeu ou que eram sobre ela (o histórico).
+        return {**ficha, "mensagens": self._mensagens_da_pessoa(contato_id, ct.nomes(contatos))}
 
     # --- Salvar (com a ortodontia) --------------------------------------------------------
 
