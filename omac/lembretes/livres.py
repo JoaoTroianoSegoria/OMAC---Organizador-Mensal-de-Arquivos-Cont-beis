@@ -5,6 +5,8 @@
 - Todo dia, toda semana (num dia da semana), todo mês (num dia do mês) ou numa data:
   aparece no dia (e ao abrir o app, até ser marcado). Marcado como feito, some até a
   próxima vez. O da data, depois de feito, não volta mais.
+- 1.18.0: nos que repetem, "Ao marcar Feito: Termina" (`termina_ao_fazer`) faz o lembrete
+  aparecer até ser feito e depois não voltar mais (vai para os feitos, como o da data).
 
 Nada é regravado com o tempo: o que aparece sai das datas (`desde`, `feito_em`).
 """
@@ -29,6 +31,7 @@ def completar(lembrete: dict) -> dict:
 
 NAO, DIA, SEMANA, MES, DATA = "nao", "dia", "semana", "mes", "data"
 REPETICOES = (NAO, DIA, SEMANA, MES, DATA)
+PODEM_TERMINAR = (DIA, SEMANA, MES)  # a escolha "Ao marcar Feito" só existe nestes
 DIAS_DA_SEMANA = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
 
 
@@ -47,7 +50,8 @@ def _repeticao(dados: dict) -> dict:
     repetir = dados.get("repetir") or NAO
     if repetir not in REPETICOES:
         raise LembreteInvalido("Escolha quando repetir o lembrete.")
-    campos = {"repetir": repetir, "dia_semana": 0, "dia_mes": 1, "data": ""}
+    campos = {"repetir": repetir, "dia_semana": 0, "dia_mes": 1, "data": "",
+              "termina_ao_fazer": repetir in PODEM_TERMINAR and bool(dados.get("termina_ao_fazer"))}
     if repetir == SEMANA:
         campos["dia_semana"] = _inteiro(dados.get("dia_semana"), 0, 6, "Escolha o dia da semana.")
     elif repetir == MES:
@@ -139,24 +143,36 @@ def proxima(item: dict, hoje: date) -> date | None:
     return max(dia, _desde(item))
 
 
+def _termina(item: dict) -> bool:
+    return (item.get("repetir") or NAO) in PODEM_TERMINAR and bool(item.get("termina_ao_fazer"))
+
+
 def pendente(item: dict, hoje: date) -> bool:
     """Tem o que lembrar agora: sem repetir e não feito, ou a vez de agora ainda não foi feita."""
     if (item.get("repetir") or NAO) == NAO:
         return not item["feito_em"]
+    if _termina(item) and item["feito_em"]:
+        return False
     vez = ocorrencia(item, hoje)
     return vez is not None and (not item["feito_em"] or item["feito_em"] < vez.isoformat())
 
 
 def terminado(item: dict) -> bool:
-    """Não volta mais: o sem repetir feito, ou o da data já feito."""
+    """Não volta mais: o sem repetir feito, o da data já feito, ou o que termina ao ser feito."""
     repetir = item.get("repetir") or NAO
-    if repetir == NAO:
+    if repetir == NAO or _termina(item):
         return bool(item["feito_em"])
     return repetir == DATA and bool(item["feito_em"]) and item["feito_em"] >= item.get("data", "")
 
 
 def quando(item: dict) -> str:
-    """A repetição por extenso: "todo dia", "toda segunda", "todo dia 5", "em 25/12/2026"."""
+    """A repetição por extenso: "todo dia", "toda segunda", "todo dia 5", "em 25/12/2026".
+    O que termina ao ser feito ganha ", até ser feito"."""
+    texto = _quando(item)
+    return f"{texto}, até ser feito" if texto and _termina(item) else texto
+
+
+def _quando(item: dict) -> str:
     repetir = item.get("repetir") or NAO
     if repetir == DIA:
         return "todo dia"

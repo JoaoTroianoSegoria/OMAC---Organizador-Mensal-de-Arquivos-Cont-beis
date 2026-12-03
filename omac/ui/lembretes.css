@@ -71,7 +71,19 @@
 .lb-livre-corpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .25rem; }
 .lb-livre-obs { margin: 0; color: var(--texto-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .lb-livre-botoes { display: flex; align-items: center; gap: .25rem; flex-shrink: 0; }
-.lb-feito strong { text-decoration: line-through; color: var(--texto-2); }
+/* Feito (1.18.0): em vez do risco, que quase não se via, o bloco fica verde e o botão, cheio. */
+.lb-livre { transition: background-color .25s ease, border-color .25s ease, box-shadow .25s ease; }
+/* Base sólida por baixo do verde: no vidro, a cor do fundo da tela apagava o verde. */
+.lb-feito.lb-livre { background: linear-gradient(var(--ok-fundo), var(--ok-fundo)), var(--solido); box-shadow: inset 0 0 0 2px var(--ok-borda); }
+.lb-feito strong { color: var(--texto-2); }
+.btn-feito[aria-pressed="true"] { background: var(--ok); border-color: var(--ok); color: var(--ok-texto); animation: lb-feito-pulso .35s ease; }
+.btn-feito[aria-pressed="true"] .ic { color: var(--ok-texto); }
+@keyframes lb-feito-pulso { 50% { transform: scale(1.08); } }
+[data-visual="otimizado"] .lb-livre, [data-movimento="reduzido"] .lb-livre { transition: none; }
+[data-visual="otimizado"] .btn-feito[aria-pressed="true"],
+[data-movimento="reduzido"] .btn-feito[aria-pressed="true"] { animation: none; }
+@media (prefers-reduced-motion: reduce) { .lb-livre { transition: none; } .btn-feito[aria-pressed="true"] { animation: none; } }
+[data-contraste="alto"] .lb-feito.lb-livre { box-shadow: inset 0 0 0 3px var(--ok); }
 .lb-feitos { gap: .75rem; }
 .lb-feitos summary { cursor: pointer; font-weight: 600; }
 .lb-feitos .lb-livre { background: none; box-shadow: none; border: 1px solid var(--solido-borda); }

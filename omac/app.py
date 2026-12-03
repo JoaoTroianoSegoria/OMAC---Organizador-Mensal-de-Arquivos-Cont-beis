@@ -19,6 +19,7 @@ from .extrato.api import ExtratoApi
 from .extrato.pasta import varrer as varrer_extratos
 from .inicio.api import InicioApi
 from .lembretes.api import LembretesApi
+from .mensagens.api import EnviadasApi
 from .modelos.api import ModelosApi
 from .notas import exportar as exp
 from .notas.api import NotasApi
@@ -32,7 +33,7 @@ PASTA_EXTRATOS_TESTE = "Extratos"
 
 
 class Api(NotasApi, EnvioNotasApi, ExtratoApi, LembretesApi, ContatosApi, TratamentosApi, AtendimentosApi,
-          ModelosApi, MensagensApi, ResumoApi, InicioApi, BackupApi, AtualizacaoApi):
+          ModelosApi, MensagensApi, EnviadasApi, ResumoApi, InicioApi, BackupApi, AtualizacaoApi):
     """Tudo o que a interface pode chamar. Módulo novo entra nesta lista de classes."""
 
     def _ler_ao_abrir(self) -> None:

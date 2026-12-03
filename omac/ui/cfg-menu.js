@@ -71,12 +71,6 @@ Object.assign(acoes, {
 
 /* ---------- Cortina ---------- */
 
-function semAnimacao() {
-  const html = document.documentElement;
-  return html.dataset.visual === "otimizado" || html.dataset.movimento === "reduzido"
-    || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
 function botaoDasConfiguracoes() {
   return $('.lateral-rodape .menu-item[data-view="config"]');
 }

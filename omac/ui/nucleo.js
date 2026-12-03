@@ -465,6 +465,13 @@ function normalizarNome(texto) {
 }
 
 /* Hoje como "AAAA-MM-DD" (o dia do computador). */
+/* Visual otimizado, "reduzir movimento" ou o pedido do Windows: sem animação. */
+function semAnimacao() {
+  const html = document.documentElement;
+  return html.dataset.visual === "otimizado" || html.dataset.movimento === "reduzido"
+    || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 function hojeISO() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;

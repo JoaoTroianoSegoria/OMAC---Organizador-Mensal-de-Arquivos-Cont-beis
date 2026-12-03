@@ -135,10 +135,11 @@ def test_lote_sem_nota_ou_com_nota_que_nao_existe(api):
 
 def test_enviar_lote_copia_todos_os_pdfs_e_cria_o_contato(api):
     r = api.notas_enviar_lote([802, 801], "", "", "Ana Beatriz Moreira", "(61) 90000-0000", "oi", False)
-    assert r == {"pdf_copiado": True, "colando": False, "qtd": 2}
+    [contato] = api.contatos_listar()["contatos"]
+    # contato_id/destino_id (1.18.0): o contato que acabou de nascer, para o histórico de mensagens.
+    assert r == {"pdf_copiado": True, "colando": False, "qtd": 2, "contato_id": contato["id"], "destino_id": contato["id"]}
     assert [len(c) for c in api.copiados] == [2] and "000000801" in api.copiados[0][0]
     assert api.abertos[0].startswith(f"whatsapp://send?phone={TEL}")
-    [contato] = api.contatos_listar()["contatos"]
     assert (contato["nome"], contato["telefone"]) == ("Ana Beatriz Moreira", TEL)
     assert api.notas_enviadas()["numeros"] == []  # quem confirma é a pessoa
 

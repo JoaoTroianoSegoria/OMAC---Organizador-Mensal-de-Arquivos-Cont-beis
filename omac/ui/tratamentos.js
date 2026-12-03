@@ -536,6 +536,7 @@ async function abrirMensagem(id) {
       : null),
     enviar: ({ destino, telefone, texto }) => api().tratamentos_enviar(r.id, destino.contato_id, telefone, texto),
     aoEnviar: aplicarAgenda,
+    registro: (d, tipo) => ({ tipo: r.chaves[tipo], paciente_id: r.contato_id }),
   });
 }
 

@@ -54,6 +54,10 @@
   --info-borda: rgba(70, 120, 230, .35);
   --info-texto: #1d3f8f;
   --erro: #c0262d;
+  --ok: #1f8a4c;              /* Feito (1.18.0) */
+  --ok-texto: #ffffff;
+  --ok-fundo: rgba(31, 160, 85, .13);
+  --ok-borda: rgba(31, 138, 76, .55);
 
   --foco: #1b66e0;
   --rolagem: rgba(15, 27, 45, .22);
@@ -97,6 +101,10 @@
   --info-borda: rgba(110, 160, 255, .32);
   --info-texto: #b7cfff;
   --erro: #ff7b7f;
+  --ok: #3ccf7c;
+  --ok-texto: #04210f;
+  --ok-fundo: rgba(60, 207, 124, .14);
+  --ok-borda: rgba(60, 207, 124, .55);
 
   --foco: #7fb2ff;
   --rolagem: rgba(255, 255, 255, .18);

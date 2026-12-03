@@ -152,7 +152,9 @@ class EnvioNotasApi(ApiBase):
             else:
                 if not (nome or "").strip():
                     return {"erro": "Escolha para quem vai a mensagem."}
-                ct.obter(contatos, nome, validar=False)["telefone"] = telefone  # nome do PDF da nota
+                novo = ct.obter(contatos, nome, validar=False)  # nome do PDF da nota
+                novo["telefone"] = telefone
+                contato_id = destino_id = novo["id"]
 
         colar = bool(colar) and self._colar_disponivel()
         if colar != self._cfg["colar_sozinho"] and self._colar_disponivel():
@@ -165,7 +167,9 @@ class EnvioNotasApi(ApiBase):
         colando = colar and copiado
         if colando:
             threading.Thread(target=self._colar_e_avisar, daemon=True).start()
-        return {"pdf_copiado": copiado, "colando": colando, "qtd": len(notas)}
+        # contato_id/destino_id: para o histórico de mensagens (1.18.0), também quando o contato acabou de nascer.
+        return {"pdf_copiado": copiado, "colando": colando, "qtd": len(notas), "contato_id": contato_id,
+                "destino_id": destino_id}
 
     def _colar_e_avisar(self) -> None:
         colou = sistema.colar_quando_abrir()

@@ -18,11 +18,16 @@
  *     enviar,                 // async ({destino, telefone, texto, tipo, colar}) => resposta do Python
  *     depois,                 // (resposta) => {passo, acoes: [{rotulo, acao, primario}]} | null
  *     aoEnviar,               // (resposta) => ..., quando fecha logo depois de abrir a conversa
+ *     registro,               // (destino, tipo, resposta) => {tipo, paciente_id, contato_id?, papel?}: histórico
  *   })
+ *
+ * Histórico (1.18.0): com `registro`, depois de abrir a conversa a janela pergunta "Conseguiu
+ * enviar?". "Enviei" guarda no histórico (Lembretes → Mensagens); "Não enviei" só fecha. Quem usa
+ * `depois` (notas, envio em fila) chama registrarEnvioDaJanela() no botão dele de "Já enviei".
  */
 "use strict";
 
-const janelaMsg = { op: null, destino: "", tipo: "", nomeBuscado: "", acoesDepois: [] };
+const janelaMsg = { op: null, destino: "", tipo: "", nomeBuscado: "", acoesDepois: [], enviado: null };
 
 modulos.mensagem = {
   ligar() {
@@ -47,6 +52,7 @@ Object.assign(acoes, {
 
 function abrirJanelaMensagem(op) {
   janelaMsg.op = op;
+  janelaMsg.enviado = null;
   janelaMsg.tipo = op.tipo || (op.tipos && op.tipos[0] ? op.tipos[0].id : "");
   janelaMsg.nomeBuscado = op.busca ? op.busca.valor : "";
   $("#msg-itens").replaceChildren(...(op.itens || []));
@@ -161,14 +167,23 @@ async function enviarDaJanelaMensagem() {
     $("#msg-erro").hidden = false;
     return;
   }
-  const depois = op.depois ? op.depois(r) : null;
+  janelaMsg.enviado = op.registro ? { ...op.registro(destino, janelaMsg.tipo, r || {}), texto: $("#msg-texto").value } : null;
+  if (janelaMsg.enviado) {
+    janelaMsg.enviado.contato_id ||= destino.contato_id;
+    janelaMsg.enviado.papel ??= destino.papel || "";
+  }
+  const depois = op.depois ? op.depois(r) : op.registro ? confirmarEnvio(op, r) : null;
   if (!depois) {
     $("#msg").close();
     op.aoEnviar?.(r);
     mostrarToast("Conversa aberta no WhatsApp. É só conferir e enviar.");
     return;
   }
-  // Notas: a conversa abriu; falta a pessoa contar que enviou (marca como enviada).
+  mostrarPassoDaMensagem(depois);
+}
+
+/* O passo depois de abrir a conversa: a pessoa conta se enviou (notas: marca como enviada). */
+function mostrarPassoDaMensagem(depois) {
   $("#msg-passo-texto").textContent = depois.passo;
   $("#msg-passo").hidden = false;
   $("#msg-acoes-1").hidden = true;
@@ -183,6 +198,59 @@ async function enviarDaJanelaMensagem() {
   }));
   $("#msg-acoes-2").hidden = false;
   $("#msg-acoes-2 .btn-primario")?.focus();
+}
+
+/* "Conseguiu enviar?" (1.18.0): Enviei guarda no histórico; Não enviei só fecha. */
+function confirmarEnvio(op, resposta) {
+  let tratado = false;
+  const fechar = () => {
+    tratado = true;
+    $("#msg").close();
+    op.aoEnviar?.(resposta);
+  };
+  // Fechou com Esc ou no X: conta como "Não enviei" (a tela de trás ainda se atualiza).
+  $("#msg").addEventListener("close", () => { if (!tratado) op.aoEnviar?.(resposta); }, { once: true });
+  return {
+    passo: "A conversa abriu no WhatsApp. Conseguiu enviar?",
+    acoes: [
+      { rotulo: "Não enviei", acao: fechar },
+      {
+        rotulo: "Enviei",
+        primario: true,
+        acao: async () => {
+          const registro = await registrarEnvioDaJanela();
+          if (registro === false) return;
+          fechar();
+          avisarRegistro(registro);
+        },
+      },
+    ],
+  };
+}
+
+/* Guarda no histórico o que acabou de ser enviado pela janela. Devolve o registro, null (nada para
+ * guardar) ou false (deu erro, mostrado na janela). */
+async function registrarEnvioDaJanela() {
+  const enviado = janelaMsg.enviado;
+  if (!enviado) return null;
+  const r = await api().mensagens_registrar(enviado);
+  if (r.erro) {
+    erroNaJanelaMensagem(r.erro);
+    return false;
+  }
+  janelaMsg.enviado = null;
+  return r.registro;
+}
+
+function avisarRegistro(registro, texto = "Guardei no histórico de mensagens.") {
+  if (!registro) return;
+  mostrarToast(texto, {
+    acoes: [["Desfazer", async () => {
+      await api().mensagens_desfazer_registro(registro.id);
+      document.dispatchEvent(new CustomEvent("omac-historico-mudou"));
+    }]],
+  });
+  document.dispatchEvent(new CustomEvent("omac-historico-mudou"));
 }
 
 /* Para quem chamou: erro dentro da janela (ex.: ao marcar como enviada). */

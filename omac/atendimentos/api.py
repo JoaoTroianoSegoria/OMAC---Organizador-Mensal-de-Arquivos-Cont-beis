@@ -8,6 +8,7 @@ from .. import config
 from ..contatos import contatos as ct
 from ..dados import esquema
 from ..inicio.registro import widget
+from ..mensagens import historico as hs
 from ..nucleo import ApiBase, seguro
 from ..texto import normalizar
 from ..tratamentos import orto
@@ -52,6 +53,7 @@ class AtendimentosApi(ApiBase):
         `da_lista(a)` escolhe quais vão para a tela."""
         chave = f"{ano:04d}-{mes:02d}"
         nomes = ct.nomes(self._armazem.ler(esquema.CONTATOS)["contatos"])
+        avaliacoes = hs.ultimas_por_paciente(self._mensagens_enviadas(), cat.AVALIACAO)
         lista = []
         for a in atendimentos:
             info = org["por_id"][a["id"]]
@@ -69,6 +71,7 @@ class AtendimentosApi(ApiBase):
                 "nota_valor_centavos": org["valores"].get(numero),
                 "nota_situacao": info["nota_situacao"],
                 "de_outro_mes": fc.de_outro_mes(a, info["pendente"], chave),
+                "avaliacao_em": avaliacoes.get(a["contato_id"], ""),  # 1.18.0: último pedido de avaliação
                 # Dia do pagamento (1.17.0): pago sem a data escolhida, e a nota que diz outro dia.
                 "pago_sem_data": bool(a["pago_em"]) and not a["pago_confirmado"],
                 "nota_competencia": competencia if _dia_valido(a, competencia, hoje) else "",
@@ -228,7 +231,7 @@ class AtendimentosApi(ApiBase):
                                                     a.get("tratamento", ""), a.get("valor_centavos"))}
                     for d in ct.destinos(contatos, paciente)]
         precisa_pix = any(cat.usa(self._cfg, cat.COBRANCA, v, "chave-pix") for v in (cat.PACIENTE, cat.RESPONSAVEL))
-        return {"id": a["id"], "nome": paciente["nome"], "data": a["data"], "tratamento": a.get("tratamento", ""),
+        return {"id": a["id"], "contato_id": paciente["id"], "nome": paciente["nome"], "data": a["data"], "tratamento": a.get("tratamento", ""),
                 "valor_centavos": a.get("valor_centavos"), "destinos": destinos,
                 "escolhido": ct.destino_escolhido(contatos, paciente)["contato_id"],
                 "sem_pix": precisa_pix and not self._cfg.get("chave_pix", "").strip()}
@@ -236,6 +239,25 @@ class AtendimentosApi(ApiBase):
     @seguro
     def atendimentos_cobrar(self, atendimento_id: str, destino_id: str, telefone: str, mensagem: str):
         a = fc.buscar(self._armazem.ler(esquema.ATENDIMENTOS)["atendimentos"], atendimento_id)
+        return self._mensagem_para(a["contato_id"], destino_id, telefone, mensagem) or {}
+
+    # --- Pedir avaliação no Google (1.18.0, quem já pagou) -----------------------------------
+
+    @seguro
+    def atendimentos_preparar_avaliacao(self, atendimento_id: str):
+        """O paciente e cada responsável, com o pedido de avaliação de cada um."""
+        a = fc.buscar(self._atendimentos(), atendimento_id)
+        contatos = self._lista_de_contatos()
+        paciente = ct.buscar(contatos, a["contato_id"])
+        destinos = [{**d, "mensagem": cat.avaliacao(self._cfg, d["nome"], d["papel"], paciente["nome"])}
+                    for d in ct.destinos(contatos, paciente)]
+        return {"id": a["id"], "contato_id": paciente["id"], "nome": paciente["nome"], "destinos": destinos,
+                "escolhido": ct.destino_escolhido(contatos, paciente)["contato_id"],
+                "pedida_em": hs.ultimas_por_paciente(self._mensagens_enviadas(), cat.AVALIACAO).get(paciente["id"], "")}
+
+    @seguro
+    def atendimentos_avaliar(self, atendimento_id: str, destino_id: str, telefone: str, mensagem: str):
+        a = fc.buscar(self._atendimentos(), atendimento_id)
         return self._mensagem_para(a["contato_id"], destino_id, telefone, mensagem) or {}
 
     @seguro

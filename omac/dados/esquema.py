@@ -18,6 +18,7 @@ LEMBRETES = "lembretes.json"
 NOTAS_ENVIADAS = "notas-enviadas.json"
 COMANDOS = "comandos.json"
 MODELOS = "modelos.json"
+MENSAGENS_ENVIADAS = "mensagens-enviadas.json"
 
 CONFIG = "config.json"
 REGRAS = "regras-extrato.json"
@@ -41,6 +42,8 @@ ARQUIVOS: dict[str, dict] = {
     COMANDOS: {"versao": 1, "conteudo": "Os comandos", "padrao": {"categorias": []}},
     # Os arquivos ficam em modelos/<arquivo> (ver omac/modelos/modelos.py).
     MODELOS: {"versao": 1, "conteudo": "Os modelos", "padrao": {"modelos": []}},
+    # Histórico do WhatsApp (1.18.0): cada mensagem que a pessoa confirmou que enviou ("Enviei").
+    MENSAGENS_ENVIADAS: {"versao": 1, "conteudo": "As mensagens enviadas", "padrao": {"enviadas": []}},
 }
 
 # Campos de cada item das listas, com o valor padrão: {arquivo: {lista: campos}}. Quem foi
@@ -62,13 +65,18 @@ ITENS: dict[str, dict[str, dict]] = {
     # Livres: {"id", "titulo", "observacao", "criado_em", "feito_em"} ("" = em aberto) e a repetição:
     # "repetir" (nao | dia | semana | mes | data), "dia_semana" (0 = segunda), "dia_mes", "data",
     # "desde" (de quando contam as vezes) e "destinatario" (contato_id; "" = quem recebe os das contas).
+    # "termina_ao_fazer" (1.18.0, só nos que repetem): marcado como feito, não volta mais.
     LEMBRETES: {"contas": {"pagas": {}}, "livres": {
         "observacao": "", "criado_em": "", "feito_em": "", "repetir": "nao", "dia_semana": 0, "dia_mes": 1,
-        "data": "", "desde": "", "destinatario": ""}},
+        "data": "", "desde": "", "destinatario": "",
+        "termina_ao_fazer": False}},  # 1.18.0: o que repete para de vez quando é marcado como feito
     # Categorias: {"id", "nome", "comandos": [{"id", "nome", "texto"}]}.
     COMANDOS: {"categorias": {"comandos": []}},
     # Modelos: {"id", "titulo", "arquivo", "nome_original", "criado_em"}.
     MODELOS: {"modelos": {"nome_original": "", "criado_em": ""}},
+    # {"id", "data" (AAAA-MM-DD), "hora" (HH:MM), "tipo" (chave do catálogo ou "livre"), "contato_id" (quem recebeu),
+    #  "paciente_id" (de quem é o assunto; "" nos lembretes), "papel" ("" = o próprio; "mãe"...), "texto"}.
+    MENSAGENS_ENVIADAS: {"enviadas": {"hora": "", "paciente_id": "", "papel": "", "texto": ""}},
 }
 
 
