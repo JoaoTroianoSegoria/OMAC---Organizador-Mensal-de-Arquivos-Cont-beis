@@ -73,4 +73,6 @@
 
 /* Renomear o PDF da nota: o nome antigo (só números) pode ser comprido. */
 .nt-renomear-de { font-family: ui-monospace, monospace; word-break: break-all; }
+.nt-renomear-quem { flex-wrap: wrap; }
+.nt-renomear-quem .escolha { flex: 1 1 auto; }
 .aviso-renomear { margin-left: .5rem; vertical-align: middle; }

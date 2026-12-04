@@ -220,3 +220,53 @@ def test_idade():
     from omac.contatos.ficha import idade
     assert idade("2015-03-02", date(2026, 3, 1)) == 10 and idade("2015-03-02", date(2026, 3, 2)) == 11
     assert idade("", date(2026, 1, 1)) is None and idade("xx", date(2026, 1, 1)) is None
+
+
+# --- 1.18.1: de quem é a nota, na janela Renomear --------------------------------------------
+
+
+def _familia(api):
+    mae = api.contatos_salvar({"nome": "Maria Souza", "cpf": cpf_ficticio(7)})["salvo"]
+    resp = [{"contato_id": mae["id"], "nome": "Maria Souza", "papel": "mae"}]
+    api.contatos_salvar({"nome": "Ana Souza", "responsaveis": resp})
+    api.contatos_salvar({"nome": "Pedro Souza", "responsaveis": resp})
+    return mae
+
+
+def test_nota_sem_dependente_na_descricao_deixa_escolher_o_dependente_do_dono_do_cpf(api):
+    """O caso da clínica: a descrição não fala em dependente, então a sugestão é a responsável."""
+    _familia(api)
+    criar_nota(api.pasta / "1234567891.pdf", 820, date(2026, 11, 21), date(2026, 11, 23), "150.00",
+               tomador="MARIA SOUZA", cpf_tomador=cpf_ficticio(7))
+    nota = next(n for n in api.notas_do_mes(2026, 11)["notas"] if n["numero"] == 820)
+    assert nota["renomear"]["nome"] == "Maria Souza"
+
+    r = api.notas_de_quem("1234567891.pdf")
+    assert [(o["nome"], o["papel"]) for o in r["opcoes"]] == [
+        ("Maria Souza", "responsavel"), ("Ana Souza", "dependente"), ("Pedro Souza", "dependente")]
+    assert r["marcado"] == 0  # a sugestão de sempre
+    assert r["opcoes"][1]["para"] == "NFS-e Nº 000000820 - Ana Souza - 23-11 - COMP 21-11.pdf"
+
+    assert api.notas_renomear("1234567891.pdf", r["opcoes"][1]["para"])["arquivo"]
+    nota = next(n for n in api.notas_do_mes(2026, 11)["notas"] if n["numero"] == 820)
+    assert nota["paciente"] == "ANA SOUZA" and nota["renomear"] is None
+    # Pelo lápis, a escolha vem marcada com quem está no nome agora.
+    assert api.notas_de_quem(nota["arquivo"])["marcado"] == 1
+
+
+def test_nota_com_dependente_na_descricao_marca_o_dependente(api):
+    _familia(api)
+    criar_nota(api.pasta / "1234567892.pdf", 821, date(2026, 11, 21), date(2026, 11, 23), "150.00",
+               descricao="TRATAMENTO ODONTOLÓGICO REFERENTE AO(A) DEPENDENTE PEDRO SOUZA",
+               tomador="MARIA SOUZA", cpf_tomador=cpf_ficticio(7))
+    r = api.notas_de_quem("1234567892.pdf")
+    assert [o["nome"] for o in r["opcoes"]] == ["Pedro Souza", "Maria Souza", "Ana Souza"]
+    assert r["marcado"] == 0
+
+
+def test_sem_dependentes_nos_contatos_nao_ha_o_que_escolher(api):
+    api.contatos_salvar({"nome": "Maria Souza", "cpf": cpf_ficticio(7)})
+    criar_nota(api.pasta / "1234567893.pdf", 822, date(2026, 11, 21), date(2026, 11, 23), "150.00",
+               tomador="MARIA SOUZA", cpf_tomador=cpf_ficticio(7))
+    assert api.notas_de_quem("1234567893.pdf") == {"opcoes": []}
+    assert api.notas_de_quem("nao-existe.pdf") == {"opcoes": []}

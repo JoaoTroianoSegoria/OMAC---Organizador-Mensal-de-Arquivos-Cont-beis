@@ -58,6 +58,7 @@ Object.assign(acoes, {
     if (n) abrirRenomear(n);
   },
   "nt-renomear-fechar": () => $("#nt-renomear").close(),
+  "nt-renomear-quem": escolherDeQuem,
 });
 
 let progressoTimer = null;
@@ -203,13 +204,40 @@ function abrirRenomear(n) {
   $("#nt-renomear-de").textContent = arquivo;
   $("#nt-renomear-para").value = (sugerido ? n.renomear.para : arquivo).replace(/\.pdf$/i, "");
   $("#nt-renomear-erro").hidden = true;
+  $("#nt-renomear-quem-campo").hidden = true;
   $("#nt-renomear").showModal();
   $("#nt-renomear-para").focus();
+  mostrarDeQuem(arquivo);
   if (!sugerido) return;
   $("#nt-renomear-motivo").textContent = {
     numero_diferente: `O número no nome do PDF é diferente do número da nota (${n.numero}).`,
     nome_do_responsavel: `A nota nº ${n.numero} é do dependente ${n.renomear.nome}, mas o PDF está com o nome de outra pessoa (o responsável).`,
   }[n.renomear.motivo] || `O nome do PDF da nota nº ${n.numero} está fora do formato, então o OMAC não sabe de quem ela é.`;
+}
+
+/* 1.18.1: quando o CPF da nota é de alguém com dependentes nos Contatos, a pessoa escolhe de quem
+ * é a nota (o responsável ou um dependente) e o nome do PDF é montado de novo com ele. */
+async function mostrarDeQuem(arquivo) {
+  const r = await api().notas_de_quem(arquivo);
+  if (notaRenomeando?.arquivo !== arquivo || !r.opcoes?.length) return;  // a janela já é de outra nota
+  const PAPEL = { responsavel: "Responsável", dependente: "Dependente" };
+  const botoes = r.opcoes.map((o, i) => {
+    const b = Object.assign(document.createElement("button"), { type: "button", className: "escolha" });
+    b.dataset.acao = "nt-renomear-quem";
+    b.dataset.para = o.para.replace(/\.pdf$/i, "");
+    b.textContent = `${PAPEL[o.papel] || "Paciente"}: ${o.nome}`;
+    b.setAttribute("aria-pressed", String(i === r.marcado));
+    return b;
+  });
+  $("#nt-renomear-quem").replaceChildren(...botoes);
+  $("#nt-renomear-quem-campo").hidden = false;
+  // Na sugestão, o marcado já é o do campo; no lápis, o campo continua com o nome de agora.
+}
+
+function escolherDeQuem(alvo) {
+  for (const b of $("#nt-renomear-quem").children) b.setAttribute("aria-pressed", String(b === alvo));
+  $("#nt-renomear-para").value = alvo.dataset.para;
+  $("#nt-renomear-erro").hidden = true;
 }
 
 async function renomearNota() {
