@@ -21,3 +21,4 @@ memoria claude/
 
 # Regras do extrato têm nomes reais de fornecedores e funcionários
 *regras*.json
+omac/_build.json
