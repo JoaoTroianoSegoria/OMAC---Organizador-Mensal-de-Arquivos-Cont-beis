@@ -85,7 +85,7 @@ function ajustarVoltar() {
   const cortina = $("#cfg-cortina");
   // Onde a cortina termina parada (getBoundingClientRect dela mudaria no meio da animação).
   const lateral = cortina.offsetParent;
-  const fim = lateral.getBoundingClientRect().top + lateral.clientTop + cortina.offsetTop + cortina.offsetHeight;
+  const fim = lateral.getBoundingClientRect().top + lateral.clientTop - lateral.scrollTop + cortina.offsetTop + cortina.offsetHeight;
   const espaco = fim - botaoDasConfiguracoes().getBoundingClientRect().bottom;
   cortina.style.paddingBottom = espaco > 0 ? `${espaco}px` : "";
 }
@@ -114,6 +114,16 @@ function pararCortina() {
   cfgMenu.animacao?.cancel();
 }
 
+/* A cortina cobre a parte VISÍVEL da lateral. Com a lateral rolada (janela baixa), "inset: 0" a poria no
+ * topo do conteúdo, acima da tela (o João viu a cortina "levantada" em 1000×700). Enquanto ela está
+ * aberta a lateral não rola (overflow: hidden), então basta deslocar pela rolagem de agora. */
+function encaixarCortina(encaixar) {
+  const cortina = $("#cfg-cortina");
+  const rolado = encaixar ? cortina.offsetParent?.scrollTop || 0 : 0;
+  cortina.style.top = rolado ? `${rolado}px` : "";
+  cortina.style.bottom = rolado ? `${-rolado}px` : "";
+}
+
 function travarMenuNormal(travar) {
   $("#cfg-cortina").inert = !travar;
   $("#menu").inert = travar;
@@ -126,6 +136,7 @@ function abrirCortina() {
   pararCortina();
   html.dataset.configAberta = "1";
   travarMenuNormal(true);
+  encaixarCortina(true);
   ajustarVoltar();
   if (semAnimacao()) return;
   // O título começa onde está o botão e sobe, trazendo as categorias por baixo.
@@ -139,6 +150,7 @@ function fecharCortina() {
   travarMenuNormal(false);
   const fim = () => {
     delete html.dataset.configAberta;
+    encaixarCortina(false);
     cfgMenu.animacao = null;
   };
   if (semAnimacao()) return fim();
