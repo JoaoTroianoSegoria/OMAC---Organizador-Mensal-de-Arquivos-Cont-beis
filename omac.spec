@@ -16,6 +16,9 @@ sys.path.insert(0, SPECPATH)
 from tools.juntar_tela import juntar  # noqa: E402
 
 datas = [(str(juntar(Path(SPECPATH) / "build" / "tela")), "omac/ui")]
+# De onde veio este .exe (canal, PR, commit): o CI grava antes de gerar; sem ele, "local".
+if (Path(SPECPATH) / "omac" / "_build.json").is_file():
+    datas.append((str(Path(SPECPATH) / "omac" / "_build.json"), "omac"))
 binaries = []
 hiddenimports = []
 

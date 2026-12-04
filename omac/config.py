@@ -30,7 +30,10 @@ PADRAO = {
     "tratamentos": ["Limpeza", "Manutenção", "Botox"],  # sugestões da ficha de atendimentos
     "avisos_recolhidos": [],  # faixas minimizadas: "notas", "extrato"
     "atualizacao_automatica": True,  # procura versão nova ao abrir (instalar é sempre opcional)
-    "atualizacao_adiada_em": "",  # dia em que a pessoa clicou em "Agora não"
+    "atualizacao_adiada_em": "",  # dia em que a pessoa clicou em "Mais tarde" (pergunta no dia seguinte)
+    "atualizacao_modo": "usuario",  # "usuario": só estáveis | "dev": também as de teste (PRs) — 1.20.0
+    "atualizacao_ignorada": "",  # "Não mostrar de novo": versão estável ignorada (volta a avisar numa mais nova)
+    "atualizacao_vistas": [],  # modo dev: "tag@commit" já avisados (não repete o aviso)
     "site_nota": "",  # site onde a nota é emitida (botão na janela "Emitir nota")
     # Como os arquivos das notas são nomeados; do nome só saem o número e quem recebe a nota.
     "formato_arquivo": "NFS-e Nº [numero-da-nota] - [nome-do-paciente] - [data-de-emissao]",
@@ -63,6 +66,7 @@ _VALIDOS = {
     "tema": {"sistema", "claro", "escuro"},
     "formato": {"xlsx", "csv"},
     "whatsapp_destino": {"app", "web"},
+    "atualizacao_modo": {"usuario", "dev"},
     "abrir_em": {"inicio", "notas", "extrato", "resumo", "atendimentos", "tratamentos", "contatos",
                  "lembretes", "modelos", "textos"},
     "backup_frequencia": {"dia", "semana", "mes"},
@@ -140,6 +144,9 @@ def normalizar(cfg: dict) -> dict:
     limpo["inicio_cartoes"] = _cartoes(limpo["inicio_cartoes"])
     limpo["menu"] = _menu(limpo["menu"])
     limpo["mensagens"] = _mensagens(cfg)
+    vistas = limpo["atualizacao_vistas"]
+    limpo["atualizacao_vistas"] = [str(v) for v in vistas][-30:] if isinstance(vistas, list) else []
+    limpo["atualizacao_ignorada"] = str(limpo["atualizacao_ignorada"] or "")
     recolhidos = limpo["avisos_recolhidos"]
     limpo["avisos_recolhidos"] = [str(r) for r in recolhidos] if isinstance(recolhidos, list) else []
     return limpo

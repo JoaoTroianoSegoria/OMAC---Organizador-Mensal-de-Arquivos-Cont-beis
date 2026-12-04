@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+    # closed: apaga a versão de teste do PR (1.20.0)
+    types: [opened, synchronize, reopened, closed]
   workflow_dispatch:
 
 permissions:
@@ -12,6 +14,7 @@ permissions:
 jobs:
   windows:
     name: Windows ${{ matrix.bits }} bits
+    if: github.event.action != 'closed'
     runs-on: windows-latest
     timeout-minutes: 25
     strategy:
@@ -39,6 +42,14 @@ jobs:
 
       - name: Testes
         run: python -m pytest -q
+
+      - name: De onde vem este .exe (canal, PR e commit, para o atualizador)
+        shell: pwsh
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          TITULO: ${{ github.event.pull_request.title }}
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python -c "import json,os; pr=os.environ.get('PR'); json.dump({'canal':'teste' if pr else 'estavel','pr':int(pr) if pr else None,'commit':os.environ['COMMIT'],'titulo':os.environ.get('TITULO','')}, open('omac/_build.json','w',encoding='utf-8'), ensure_ascii=False)"
 
       - name: Gerar o .exe
         run: pyinstaller omac.spec --noconfirm
@@ -74,6 +85,33 @@ jobs:
           python -c "import json,sys; p=json.load(open(sys.argv[1],encoding='utf-8'))['posicao']; j,a=p['janela'],p['area_util']; dentro=j[0]>=a[0] and j[1]>=a[1] and j[2]<=a[2] and j[3]<=a[3]; meio=abs((j[0]+j[2])-(a[0]+a[2]))<=4 and abs((j[1]+j[3])-(a[1]+a[3]))<=4; print('janela', j, 'area util', a, 'escala', p['escala']); sys.exit(not (dentro and meio))" $saida
           if ($LASTEXITCODE -ne 0) { echo "::error title=Janela ${{ matrix.bits }} bits::fora do meio da área útil"; exit 1 }
 
+      - name: Autoteste da troca de pasta (atualizar dentro do OMAC)
+        shell: pwsh
+        run: |
+          $base = Join-Path $env:RUNNER_TEMP 'troca'
+          New-Item -ItemType Directory $base | Out-Null
+          $pasta = Join-Path $base 'OMAC'
+          $nova = Join-Path $base 'OMAC (nova)'
+          Copy-Item -Recurse dist\OMAC $pasta
+          Copy-Item -Recurse dist\OMAC $nova
+          # 1) O .exe novo diz a versão (é o que a atualização confere antes de trocar).
+          $v = Join-Path $base 'versao.json'
+          $p = Start-Process -FilePath (Join-Path $nova 'OMAC.exe') -ArgumentList '--versao', "`"$v`"" -PassThru
+          $p.WaitForExit(90000) | Out-Null
+          # 2) A troca: o OMAC "antigo" (pid que não existe) já fechou; o novo troca e reabre o OMAC.
+          $r = Join-Path $base 'resultado.json'
+          Set-Content $r '{"de": "ci", "para": "ci"}' -Encoding utf8
+          $p = Start-Process -FilePath (Join-Path $nova 'OMAC.exe') -ArgumentList '--trocar', "`"$pasta`"", '999999', "`"$r`"" -PassThru
+          $p.WaitForExit(120000) | Out-Null
+          # 3) O OMAC reaberto arruma: "(trocando)" vira "(anterior)" e "(nova)" é apagada.
+          for ($i = 0; $i -lt 45 -and -not (Test-Path (Join-Path $base 'OMAC (anterior)')); $i++) { Start-Sleep 1 }
+          Start-Sleep 3
+          Get-Process OMAC -ErrorAction SilentlyContinue | Stop-Process -Force
+          $nomes = (Get-ChildItem $base -Directory | ForEach-Object Name) -join ' | '
+          echo "::notice title=Troca ${{ matrix.bits }} bits::pastas: $nomes; resultado: $(Get-Content $r -Raw); versao: $(Get-Content $v -Raw)"
+          python -c "import json,os,sys; b=sys.argv[1]; r=json.load(open(os.path.join(b,'resultado.json'),encoding='utf-8-sig')); v=json.load(open(os.path.join(b,'versao.json'))); ex=lambda n: os.path.exists(os.path.join(b,n)); ok=r.get('ok') is True and v.get('versao') and ex(os.path.join('OMAC','OMAC.exe')) and ex(os.path.join('OMAC (anterior)','OMAC.exe')) and not ex('OMAC (trocando)'); sys.exit(not ok)" $base
+          if ($LASTEXITCODE -ne 0) { echo "::error title=Troca ${{ matrix.bits }} bits::a troca da pasta não terminou certo"; exit 1 }
+
       - uses: actions/upload-artifact@v4
         with:
           name: OMAC-${{ matrix.bits }}bits
@@ -82,7 +120,7 @@ jobs:
   desempenho:
     name: Desempenho da tela
     # Só informa (a tabela sai nas anotações e no resumo da execução): nunca trava o PR nem a Release.
-    if: github.event_name != 'push'
+    if: github.event_name != 'push' && github.event.action != 'closed'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     continue-on-error: true
@@ -147,3 +185,55 @@ jobs:
           target_commitish: ${{ github.sha }}
           files: dist/*.zip
           generate_release_notes: true
+
+  teste:
+    name: Versão de teste do PR
+    # 1.20.0: o modo desenvolvedor do OMAC acha e instala esta pre-release (sem login no GitHub).
+    if: github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    needs: windows
+    runs-on: ubuntu-latest
+    concurrency:
+      group: teste-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+
+      - name: Montar os .zip
+        run: |
+          cd dist
+          for bits in 32 64; do
+            mv "OMAC-${bits}bits" OMAC
+            zip -qr "OMAC-${bits}bits.zip" OMAC
+            rm -r OMAC
+          done
+
+      - name: Publicar (ou trocar) a pre-release do PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          TITULO: ${{ github.event.pull_request.title }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: |
+          versao=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' omac/__init__.py)
+          tag="teste-pr-$PR"
+          meta=$(VERSAO="$versao" python3 -c "import json,os; print(json.dumps({'versao': os.environ['VERSAO'], 'pr': int(os.environ['PR']), 'commit': os.environ['COMMIT'], 'titulo': os.environ['TITULO']}, ensure_ascii=False))")
+          notas=$(printf '<!-- omac-teste %s -->\nVersão de teste do PR #%s (%s), commit %s.\nÉ apagada quando o PR for fechado.' "$meta" "$PR" "$TITULO" "${COMMIT:0:7}")
+          gh release delete "$tag" --cleanup-tag -y -R "$GITHUB_REPOSITORY" || true
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$tag" 2>/dev/null || true
+          gh release create "$tag" dist/*.zip --prerelease --target "$COMMIT" --title "Teste PR #$PR · $versao" --notes "$notas" -R "$GITHUB_REPOSITORY"
+
+  limpar-teste:
+    name: Apagar a versão de teste do PR
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh release delete "teste-pr-$PR" --cleanup-tag -y -R "$GITHUB_REPOSITORY" || true
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/teste-pr-$PR" 2>/dev/null || true

@@ -1584,23 +1584,34 @@
           </section>
           <section class="grupo vidro" aria-labelledby="g-atualizacao">
             <h2 id="g-atualizacao">Atualizações</h2>
+            <p class="atualizacao-instalada">Instalada: <strong id="atualizacao-instalada"></strong></p>
+            <fieldset class="opcao">
+              <legend>Modo</legend>
+              <div class="escolhas escolhas-cartao" data-config="atualizacao_modo">
+                <button class="escolha" data-valor="usuario"><svg class="ic"><use href="#i-ok"/></svg><span>Usuário<small>Só as versões estáveis, as que já foram publicadas</small></span></button>
+                <button class="escolha" data-valor="dev"><svg class="ic"><use href="#i-sistema"/></svg><span>Desenvolvedor<small>Também as versões de teste de cada PR, avisando a cada 5 minutos</small></span></button>
+              </div>
+            </fieldset>
             <div class="opcao opcao-chave">
               <svg class="ic ic-suave"><use href="#i-atualizar"/></svg>
-              <span class="opcao-texto"><strong id="l-atualizacao">Procurar versão nova ao abrir</strong><small>Se houver, o OMAC avisa e você decide se baixa</small></span>
+              <span class="opcao-texto"><strong id="l-atualizacao">Procurar versão nova ao abrir</strong><small>Se houver, o OMAC avisa e você decide se atualiza</small></span>
               <button class="chave" role="switch" aria-checked="true" aria-labelledby="l-atualizacao" data-config-bool="atualizacao_automatica"><span></span></button>
             </div>
-            <div><button class="btn btn-peq" id="atualizacao-procurar" data-acao="atualizacao-procurar"><svg class="ic"><use href="#i-atualizar"/></svg><span>Procurar agora</span></button></div>
+            <div class="atualizacao-botoes">
+              <button class="btn btn-peq" id="atualizacao-procurar" data-acao="atualizacao-procurar"><svg class="ic"><use href="#i-atualizar"/></svg><span>Procurar agora</span></button>
+              <button class="btn btn-peq" id="atualizacao-voltar" data-acao="atualizacao-voltar" hidden><svg class="ic"><use href="#i-voltar"/></svg><span>Voltar para a versão anterior</span></button>
+            </div>
             <p class="dica" id="atualizacao-indisponivel" hidden>Disponível só no .exe, dentro do Windows.</p>
             <div class="cfg-link">
-              <span class="rotulo-campo">Página das versões no GitHub</span>
+              <span class="rotulo-campo">Página das versões no GitHub (plano B)</span>
               <code class="cfg-link-texto" id="atualizacao-link"></code>
               <div class="cfg-link-botoes">
                 <button class="btn btn-peq" type="button" data-acao="atualizacao-github"><svg class="ic"><use href="#i-abrir"/></svg><span>Abrir no navegador</span></button>
                 <button class="btn btn-peq" type="button" data-acao="atualizacao-copiar-link"><svg class="ic"><use href="#i-copiar"/></svg><span>Copiar link</span></button>
               </div>
-              <p class="dica">Lá fica sempre a versão mais nova, com o que mudou. Baixe o <strong>OMAC-64bits.zip</strong>, extraia a pasta inteira e abra o OMAC.exe: os dados continuam os mesmos.</p>
+              <p class="dica">Se a atualização dentro do OMAC não funcionar: baixe o <strong>OMAC-64bits.zip</strong>, extraia a pasta inteira e abra o OMAC.exe. Os dados continuam os mesmos.</p>
             </div>
-            <p class="dica">Para procurar, o OMAC só consulta o GitHub. Nenhum dado seu vai junto.</p>
+            <p class="dica">Para procurar, o OMAC só consulta o GitHub. Nenhum dado seu vai junto. Ao atualizar, ele faz uma cópia dos dados antes, troca a pasta do programa (o atalho continua valendo) e guarda a versão de antes, para poder voltar.</p>
           </section>
           <section class="grupo vidro" aria-labelledby="g-sobre">
             <h2 id="g-sobre">Sobre</h2>
@@ -1775,14 +1786,34 @@
   </dialog>
 
   <!-- Versão nova -->
-  <dialog class="modal vidro" id="atualizacao" aria-labelledby="atualizacao-titulo">
+  <dialog class="modal vidro modal-atualizacao" id="atualizacao" aria-labelledby="atualizacao-titulo">
     <div class="modal-corpo">
       <h2 id="atualizacao-titulo"></h2>
+      <p class="sub" id="atualizacao-atual"></p>
+      <fieldset class="opcao" id="atualizacao-versoes-campo" hidden>
+        <legend>Versão</legend>
+        <div class="escolhas escolhas-cartao atualizacao-versoes" id="atualizacao-versoes"></div>
+      </fieldset>
       <ul class="lista-simples lembretes-lista" id="atualizacao-novidades"></ul>
-      <p>O download abre no navegador. Depois é só extrair a pasta nova e usar no lugar da antiga: suas configurações, regras, contatos e pacientes continuam como estão.</p>
+      <fieldset class="opcao" id="atualizacao-bits-campo">
+        <legend>Programa</legend>
+        <div class="escolhas" id="atualizacao-bits">
+          <button class="escolha" type="button" data-acao="atualizacao-bits" data-bits="64">64 bits</button>
+          <button class="escolha" type="button" data-acao="atualizacao-bits" data-bits="32">32 bits</button>
+        </div>
+        <p class="dica" id="atualizacao-bits-dica"></p>
+      </fieldset>
+      <div class="atualizacao-andamento" id="atualizacao-andamento" hidden>
+        <div class="trilho" role="progressbar" aria-label="Andamento da atualização" aria-valuemin="0" aria-valuemax="100" id="atualizacao-barra"><div class="trilho-cheio" id="atualizacao-cheio"></div></div>
+        <p class="dica" id="atualizacao-etapa" aria-live="polite"></p>
+      </div>
+      <p class="modal-erro" id="atualizacao-erro" role="alert" hidden></p>
+      <p class="dica" id="atualizacao-como">Antes, o OMAC faz uma cópia dos dados; suas configurações, contatos e pacientes continuam como estão. Depois ele fecha e abre sozinho, já na versão nova, pelo mesmo atalho.</p>
       <div class="modal-acoes">
-        <button class="btn" type="button" data-acao="atualizacao-agora-nao">Agora não</button>
-        <button class="btn btn-primario" type="button" data-acao="atualizacao-pagina"><svg class="ic"><use href="#i-baixar"/></svg><span>Baixar a versão nova</span></button>
+        <button class="btn btn-sutil atualizacao-navegador" type="button" data-acao="atualizacao-pagina">Baixar pelo navegador</button>
+        <button class="btn" type="button" data-acao="atualizacao-ignorar" id="atualizacao-ignorar">Não mostrar de novo</button>
+        <button class="btn" type="button" data-acao="atualizacao-agora-nao" id="atualizacao-mais-tarde">Mais tarde</button>
+        <button class="btn btn-primario" type="button" data-acao="atualizacao-atualizar" id="atualizacao-atualizar"><svg class="ic"><use href="#i-baixar"/></svg><span>Atualizar agora</span></button>
       </div>
     </div>
   </dialog>

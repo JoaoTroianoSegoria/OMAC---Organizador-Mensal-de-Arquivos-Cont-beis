@@ -13,6 +13,7 @@ from . import APP_NOME, APP_NOME_COMPLETO, __version__, fechamento, sistema
 from . import janela as janela_pos
 from .atendimentos.api import AtendimentosApi
 from .atualizacao.api import AtualizacaoApi
+from .atualizacao.api import arrumar_ao_abrir as arrumar_atualizacao
 from .backup.api import BackupApi
 from .contatos.api import ContatosApi
 from .extrato import regras as rg
@@ -150,6 +151,16 @@ def autoteste_tela(pasta: str, saida: str) -> int:
 
 
 def main() -> int:
+    # 1.20.0: o OMAC novo diz a versão (a atualização confere que ele abre antes de trocar)...
+    if len(sys.argv) == 3 and sys.argv[1] == "--versao":
+        Path(sys.argv[2]).write_text(json.dumps({"versao": __version__}), encoding="utf-8")
+        return 0
+    # ...e troca a pasta do programa, com o OMAC antigo já fechado (atualizacao/troca.py).
+    if len(sys.argv) == 5 and sys.argv[1] == "--trocar":
+        from .atualizacao import troca
+
+        return troca.executar_troca(Path(sys.argv[2]), int(sys.argv[3]), troca.pasta_do_programa(),
+                                    Path(sys.argv[4]))
     if len(sys.argv) == 4 and sys.argv[1] == "--autoteste":
         return autoteste(sys.argv[2], sys.argv[3])
     if len(sys.argv) == 4 and sys.argv[1] == "--autoteste-tela":
@@ -162,6 +173,7 @@ def main() -> int:
     import webview
 
     sistema.corrigir_inicio_automatico()
+    arrumar_atualizacao()  # termina a troca de pasta de uma atualização, se houve uma
     api = Api()
     cfg = api._cfg
     escuro = cfg["tema"] == "escuro"
