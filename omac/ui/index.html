@@ -1353,6 +1353,14 @@
             </fieldset>
             <p class="dica">Os cartões do Início são escolhidos e organizados no botão <strong>Personalizar</strong>, na própria tela.</p>
           </section>
+          <section class="grupo vidro" aria-labelledby="g-relatorio">
+            <h2 id="g-relatorio">Relatório mensal</h2>
+            <div class="campo">
+              <label class="rotulo-campo" for="cfg-mes-anterior">Abrir no mês anterior</label>
+              <span class="select"><select id="cfg-mes-anterior" data-config-campo="relatorio_mes_anterior_ate" data-tipo="numero"></select></span>
+            </div>
+            <p class="dica">Vale para as notas fiscais e o extrato, quando o OMAC é aberto. No começo do mês, o relatório costuma ser o do mês que passou.</p>
+          </section>
           <section class="grupo vidro" aria-labelledby="g-privacidade">
             <h2 id="g-privacidade">Privacidade</h2>
             <div class="campo">
@@ -2183,6 +2191,10 @@
       <h2 id="nt-renomear-titulo">Renomear o PDF da nota</h2>
       <p id="nt-renomear-motivo"></p>
       <p class="dica">Agora: <span class="nt-renomear-de" id="nt-renomear-de"></span></p>
+      <fieldset class="opcao" id="nt-renomear-quem-campo" hidden>
+        <legend>De quem é a nota?</legend>
+        <div class="escolhas nt-renomear-quem" id="nt-renomear-quem"></div>
+      </fieldset>
       <div class="campo campo-texto">
         <label class="rotulo-campo" for="nt-renomear-para" id="nt-renomear-rotulo">Nome certo</label>
         <input id="nt-renomear-para" type="text" autocomplete="off" spellcheck="false" required>

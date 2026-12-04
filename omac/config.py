@@ -43,6 +43,7 @@ PADRAO = {
     "emissao_categoria": "",  # id da categoria de Comandos que aparece na janela Emitir
     "ocultar_valores_minutos": 5,  # esconde os valores de novo depois de X minutos parado; 0 = não
     "abrir_em": "inicio",  # tela ao abrir: "inicio" | "notas"
+    "relatorio_mes_anterior_ate": 15,  # até esse dia o Relatório mensal abre no mês anterior; 0 = sempre o atual
     "inicio_cartoes": [],  # ordem e escolhas dos widgets do Início (vazio = padrão)
     "menu": [],  # grupos do menu lateral: [{"nome": "Financeiro", "itens": ["relatorio", ...]}]; vazio = padrão
     "notas_automatico": True,  # ao voltar para o OMAC, confere se chegou nota nova na pasta
@@ -131,6 +132,7 @@ def normalizar(cfg: dict) -> dict:
     if not limpo["formato_arquivo"].strip():
         limpo["formato_arquivo"] = PADRAO["formato_arquivo"]
     limpo["ocultar_valores_minutos"] = _inteiro(limpo["ocultar_valores_minutos"], 0, 60, 5)
+    limpo["relatorio_mes_anterior_ate"] = _inteiro(limpo["relatorio_mes_anterior_ate"], 0, 28, 15)
     limpo["backup_dia_semana"] = _inteiro(limpo["backup_dia_semana"], 0, 6, 0)
     limpo["backup_dia_mes"] = _inteiro(limpo["backup_dia_mes"], 1, 28, 1)
     limpo["tratamentos"] = _lista_de_nomes(limpo["tratamentos"], PADRAO["tratamentos"])

@@ -19,6 +19,9 @@ const ajustes = {
 
 modulos.configuracoes = {
   ligar() {
+    $("#cfg-mes-anterior").replaceChildren(new Option("Nunca (sempre o mês atual)", "0"),
+      ...Array.from({ length: 28 }, (_, i) => new Option(`Até o dia ${i + 1}`, String(i + 1))));
+    $("#cfg-mes-anterior").value = String(estado.cfg.relatorio_mes_anterior_ate ?? 15);
     $("#form-cfg-leitura").addEventListener("submit", (e) => { e.preventDefault(); salvarLeitura(); });
     $("#cfg-formato").addEventListener("input", () => { ajustes.editado.leitura = true; depois("teste", testarFormato); });
     $("#cfg-servico").addEventListener("input", () => { ajustes.editado.leitura = true; });

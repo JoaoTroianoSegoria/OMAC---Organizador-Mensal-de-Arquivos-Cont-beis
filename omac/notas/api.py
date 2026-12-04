@@ -7,6 +7,7 @@ from datetime import date
 from pathlib import Path
 
 from .. import config, sistema
+from ..contatos import contatos as ct
 from ..contatos import cpf as cpfs
 from ..nucleo import ApiBase, seguro
 from ..texto import mesma_pessoa, nome_bonito, normalizar
@@ -88,6 +89,57 @@ class NotasApi(ApiBase):
         if not nome:
             return None
         return {"motivo": motivo, "de": nota.arquivo, "nome": nome, "para": nome_certo(nota, nome, regras)}
+
+    # --- De quem é a nota: o responsável (dono do CPF) ou um dependente dele (1.18.1) -------
+
+    @staticmethod
+    def _dono_do_cpf(nota, contatos: list[dict]) -> dict | None:
+        """O contato de quem recebe a nota: pelo CPF do tomador; sem CPF nos Contatos, pelo nome."""
+        if nota.cpf_tomador:
+            achado = next((c for c in contatos if c.get("cpf") and cpfs.digitos(c["cpf"]) == nota.cpf_tomador), None)
+            if achado:
+                return achado
+        if not nota.tomador:
+            return None
+        parecidos = [c for c in contatos if mesma_pessoa(c["nome"], nota.tomador)]
+        return parecidos[0] if len(parecidos) == 1 else None
+
+    def _quem_pode_ser(self, nota, contatos: list[dict]) -> list[dict]:
+        """As pessoas que podem dar nome ao PDF: o responsável (dono do CPF da nota) e os dependentes
+        dele nos Contatos, mais o dependente da descrição. Vazio quando não há o que escolher."""
+        dono = self._dono_do_cpf(nota, contatos)
+        if not dono:
+            return []
+        pessoas = [(dono["nome"], "responsavel")]
+        if nota.dependente:
+            pessoas.insert(0, (self._contato_pelo_nome(nota.paciente, contatos), "dependente"))
+        pessoas += [(c["nome"], "dependente") for c in ct.dependentes(contatos, dono["id"])]
+        vistos, opcoes = set(), []
+        for nome, papel in pessoas:
+            nome = nome_bonito(nome)
+            if nome and normalizar(nome) not in vistos:
+                vistos.add(normalizar(nome))
+                opcoes.append({"nome": nome, "papel": papel})
+        return opcoes if len(opcoes) > 1 else []
+
+    @seguro
+    def notas_de_quem(self, arquivo: str):
+        """Para a janela Renomear: quem pode ser o paciente da nota, cada um com o nome do PDF pronto,
+        e qual vem marcado (o do arquivo, se for um deles; senão, o sugerido pelo OMAC)."""
+        nota = next((n for n in (self._servico_notas.todas() or []) if n.arquivo == Path(arquivo).name), None)
+        if nota is None:
+            return {"opcoes": []}
+        contatos = self._lista_de_contatos()
+        regras = self._regras_notas()
+        opcoes = [{**o, "para": nome_certo(nota, o["nome"], regras)} for o in self._quem_pode_ser(nota, contatos)]
+        if not opcoes:
+            return {"opcoes": []}
+        lido = ler_nome_arquivo(nota.arquivo, regras)
+        sugerido = nome_bonito(self._nome_para_o_arquivo(nota, contatos))
+        alvo = lido[1] if lido and not problema_no_nome(nota, regras) else sugerido
+        marcado = next((i for i, o in enumerate(opcoes) if normalizar(o["nome"]) == normalizar(alvo)),
+                       next((i for i, o in enumerate(opcoes) if mesma_pessoa(o["nome"], alvo)), 0))
+        return {"opcoes": opcoes, "marcado": marcado}
 
     @seguro
     def notas_renomear(self, arquivo: str, novo: str):
