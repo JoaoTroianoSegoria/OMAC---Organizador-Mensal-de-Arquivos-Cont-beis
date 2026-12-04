@@ -74,9 +74,7 @@ async function iniciar() {
   ligarOlho();
   ligarMural($("#ini-grade"));
   ligarTabelasLargas();
-  // "notas" é o valor antigo de quem abria nas Notas fiscais: hoje é o Relatório mensal.
-  if (estado.cfg.abrir_em === "notas") irPara("relatorio", "notas");
-  else mostrarView("inicio");
+  abrirTelaInicial(estado.cfg.abrir_em);
   carregarInicioAutomatico();
   Object.values(modulos).forEach((m) => m.aoIniciar?.());
 }
@@ -534,6 +532,14 @@ function listaDeLinks(itens) {
 }
 
 /* Abrir uma tela já numa aba: cada módulo diz como (modulos.x.irParaAba). */
+/* A tela de Configurações → Geral → "Ao abrir o OMAC, mostrar". "notas" e "extrato" são as abas
+ * do Relatório mensal ("notas" é também o valor de antes da 1.19.0). Tela que não existe: o Início. */
+function abrirTelaInicial(tela) {
+  if (tela === "notas" || tela === "extrato") irPara("relatorio", tela);
+  else if (tela !== "config" && $(`.menu-item[data-view="${tela}"]`)) mostrarView(tela);
+  else mostrarView("inicio");
+}
+
 function irPara(view, aba) {
   if (aba) modulos[view]?.antesDeMostrar?.(aba);
   mostrarView(view);
