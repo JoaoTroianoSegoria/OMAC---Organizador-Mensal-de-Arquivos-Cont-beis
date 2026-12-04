@@ -42,7 +42,7 @@ PADRAO = {
     "mensagens": {},
     "emissao_categoria": "",  # id da categoria de Comandos que aparece na janela Emitir
     "ocultar_valores_minutos": 5,  # esconde os valores de novo depois de X minutos parado; 0 = não
-    "abrir_em": "inicio",  # tela ao abrir: "inicio" | "notas"
+    "abrir_em": "inicio",  # tela ao abrir (1.19.0: qualquer uma do menu; "notas"/"extrato" = abas do Relatório)
     "relatorio_mes_anterior_ate": 15,  # até esse dia o Relatório mensal abre no mês anterior; 0 = sempre o atual
     "inicio_cartoes": [],  # ordem e escolhas dos widgets do Início (vazio = padrão)
     "menu": [],  # grupos do menu lateral: [{"nome": "Financeiro", "itens": ["relatorio", ...]}]; vazio = padrão
@@ -63,7 +63,8 @@ _VALIDOS = {
     "tema": {"sistema", "claro", "escuro"},
     "formato": {"xlsx", "csv"},
     "whatsapp_destino": {"app", "web"},
-    "abrir_em": {"inicio", "notas"},
+    "abrir_em": {"inicio", "notas", "extrato", "resumo", "atendimentos", "tratamentos", "contatos",
+                 "lembretes", "modelos", "textos"},
     "backup_frequencia": {"dia", "semana", "mes"},
 }
 

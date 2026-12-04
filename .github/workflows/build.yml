@@ -70,6 +70,9 @@ jobs:
           echo "::notice title=Tela ${{ matrix.bits }} bits::$texto"
           python -c "import json,sys; r=json.load(open(sys.argv[1],encoding='utf-8')); e=r.get('extrato') or {}; sys.exit('erro' in r or e.get('erros') or e.get('meses')!=12 or not e.get('lancamentos'))" $saida
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          # 1.19.0: a janela tem que caber na área útil (sem a barra de tarefas) e estar no meio dela.
+          python -c "import json,sys; p=json.load(open(sys.argv[1],encoding='utf-8'))['posicao']; j,a=p['janela'],p['area_util']; dentro=j[0]>=a[0] and j[1]>=a[1] and j[2]<=a[2] and j[3]<=a[3]; meio=abs((j[0]+j[2])-(a[0]+a[2]))<=4 and abs((j[1]+j[3])-(a[1]+a[3]))<=4; print('janela', j, 'area util', a, 'escala', p['escala']); sys.exit(not (dentro and meio))" $saida
+          if ($LASTEXITCODE -ne 0) { echo "::error title=Janela ${{ matrix.bits }} bits::fora do meio da área útil"; exit 1 }
 
       - uses: actions/upload-artifact@v4
         with:

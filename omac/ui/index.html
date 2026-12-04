@@ -1344,13 +1344,21 @@
           </section>
           <section class="grupo vidro" aria-labelledby="g-inicio">
             <h2 id="g-inicio">Tela inicial</h2>
-            <fieldset class="opcao">
-              <legend>Ao abrir o OMAC, mostrar</legend>
-              <div class="escolhas" data-config="abrir_em">
-                <button class="escolha" data-valor="inicio">Início</button>
-                <button class="escolha" data-valor="notas">Notas fiscais</button>
-              </div>
-            </fieldset>
+            <div class="campo">
+              <label class="rotulo-campo" for="cfg-abrir-em">Ao abrir o OMAC, mostrar</label>
+              <span class="select"><select id="cfg-abrir-em" data-config-campo="abrir_em">
+                <option value="inicio">Início</option>
+                <option value="notas">Relatório mensal: Notas fiscais</option>
+                <option value="extrato">Relatório mensal: Extrato</option>
+                <option value="resumo">Resumo do ano</option>
+                <option value="atendimentos">Atendimentos</option>
+                <option value="tratamentos">Tratamentos</option>
+                <option value="contatos">Contatos</option>
+                <option value="lembretes">Lembretes</option>
+                <option value="modelos">Modelos</option>
+                <option value="textos">Textos prontos</option>
+              </select></span>
+            </div>
             <p class="dica">Os cartões do Início são escolhidos e organizados no botão <strong>Personalizar</strong>, na própria tela.</p>
           </section>
           <section class="grupo vidro" aria-labelledby="g-relatorio">

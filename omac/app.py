@@ -10,6 +10,7 @@ import traceback
 from pathlib import Path
 
 from . import APP_NOME, APP_NOME_COMPLETO, __version__, fechamento, sistema
+from . import janela as janela_pos
 from .atendimentos.api import AtendimentosApi
 from .atualizacao.api import AtualizacaoApi
 from .backup.api import BackupApi
@@ -126,6 +127,7 @@ def autoteste_tela(pasta: str, saida: str) -> int:
                     lembrete_fechamento_dia=0, atualizacao_automatica=False)
     janela = webview.create_window("OMAC autoteste", url=str(sistema.recurso("omac/ui/index.html")),
                                    js_api=api, width=1200, height=780)
+    janela_pos.ligar(janela)
     api._janela = janela
 
     def tarefa():
@@ -136,6 +138,7 @@ def autoteste_tela(pasta: str, saida: str) -> int:
             janela.evaluate_js('irPara("relatorio", "extrato")')
             time.sleep(8)
             relatorio["extrato"] = janela.evaluate_js(_SONDA_TELA)
+            relatorio["posicao"] = janela_pos.retangulos(janela)  # 1.19.0: no meio da área útil
         except Exception:  # noqa: BLE001
             relatorio["erro"] = traceback.format_exc()
         finally:
@@ -171,6 +174,7 @@ def main() -> int:
         min_size=(760, 560),
         background_color="#0E1522" if escuro else "#EEF2F7",
     )
+    janela_pos.ligar(janela, minimo_logico=(760, 560))
     api._janela = janela
     # _ler_ao_abrir roda numa linha de execução própria, enquanto a janela abre.
     webview.start(api._ler_ao_abrir, http_server=True, debug=bool(os.environ.get("OMAC_DEBUG")))
