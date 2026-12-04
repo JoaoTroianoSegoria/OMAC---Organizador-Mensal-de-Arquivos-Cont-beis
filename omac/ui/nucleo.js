@@ -67,11 +67,7 @@ async function iniciar() {
   $("#versao").textContent = `versão ${r.versao}`;
   $("#sobre-versao").textContent = r.versao;
 
-  // No começo do mês o relatório costuma ser do mês anterior.
-  const hoje = new Date();
-  const base = hoje.getDate() <= 15 ? new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1) : hoje;
-  estado.ano = base.getFullYear();
-  estado.mes = base.getMonth() + 1;
+  [estado.ano, estado.mes] = mesDoRelatorio(new Date(), estado.cfg.relatorio_mes_anterior_ate);
 
   aplicarConfig();
   ligarEventos();
@@ -95,6 +91,13 @@ omacQuandoPronto(() => {
 
 const temaEscuroSistema = window.matchMedia("(prefers-color-scheme: dark)");
 temaEscuroSistema.addEventListener("change", () => { if (estado.cfg) aplicarConfig(); });
+
+/* O mês em que o Relatório mensal (notas e extrato) abre: no começo do mês o relatório costuma
+ * ser do mês anterior. Até o dia `ate` (Configurações → Geral; 0 = nunca), abre no anterior. */
+function mesDoRelatorio(hoje, ate) {
+  const base = hoje.getDate() <= (Number(ate) || 0) ? new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1) : hoje;
+  return [base.getFullYear(), base.getMonth() + 1];
+}
 
 function aplicarConfig() {
   const c = estado.cfg;
